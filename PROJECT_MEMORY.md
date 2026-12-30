@@ -94,3 +94,32 @@
 - **前端 6 分頁深／淺色 PWA**：`overview`、`folk`、`universe`、`arena`、`crowding`、`sandbox`（含 `?tab=` 深連結、575,757 全組合即時濾網＋旋轉矩陣生成器、2–5 碼全歷史對獎沙盒、`demo_bundle.js` 離線備援）。
 - **資安與隱私**：`noindex, nofollow, noarchive, nosnippet`、`robots.txt`、`escHtml()`、`safeHttpUrl()`、禁 `alert/confirm/prompt` 與行內 `onclick=`、`localStorage` 僅用 `tw_539_*`。
 - **雙排程**：`daily_539.yml`（週一至六台灣時間 22:20）與 `backfill_539.yml`（缺年或 `prizes_pending` 自動觸發，補滿煞車），共用防併發鎖 `tw-539-data-lock`。
+
+---
+
+## v2.1｜自營級紅隊檢修、雙視口零動畫重繪與反擁擠去重驗收
+
+- **紅隊與 Playwright 實機檢修項目（全數修正）**：
+  1. 修復「39 球 & 57.5 萬理論」分頁 `fdr.expected_fp_null` → `fdr.expected_fp_under_null` 鍵名錯配，正確顯示純隨機預期假陽性 `23.4`（零 `undefined`）。
+  2. `makeChart()` 強制設定 `animation: false`，消除 Chart.js 漸進動畫在切換分頁或截圖時出現的左側壓縮殘影，並提升切換流暢度與尊重降低動態偏好。
+  3. 修復 `fmtTwd()` 負數格式，將 `NT$-72,650` 統一修正為 `-NT$72,650`（並新增前端單元測試）。
+  4. 釐清沙盒 `#sbFilterStatus` 預設文字為「預設 4 項濾網涵蓋 `45.0%` 組合；若再加跨度 16–36 為 `41.3%`」，與即時精確掃描 `259,112 / 575,757 (45.00%)` 完全一致。
+  5. **第 4 組反擁擠最佳化升級**：改用未截斷反擁擠評分（`clip=False`）排序避免 `99.0` 滿分平手，並加入對前 3 組 ≥3 碼重疊懲罰；說明文字改由實際選中號碼動態生成。
+- **更新後下一期 5 組示例（第 `115000316` 期，`2026-12-31` 週四）**：
+  1. `#1 M7 Meta-Ensemble`：`[12, 17, 23, 26, 34]`（和 112、奇偶 2:3、AC 5、5 尾、反擁擠 99.0）
+  2. `#2 M4 Folk & Drag`：`[05, 06, 17, 34, 36]`（和 98、奇偶 2:3、AC 6、4 尾、反擁擠 85.1）
+  3. `#3 M2 Omission Rebound`：`[01, 12, 13, 18, 34]`（和 78、奇偶 2:3、AC 6、5 尾、反擁擠 61.9）
+  4. `#4 Anti-Crowd Optimizer`：`[12, 23, 26, 32, 35]`（和 128、奇偶 2:3、AC 4、4 尾、零 7/8 幸運尾、2 顆高號、3 顆連莊、反擁擠 99.0）
+  5. `#5 Covering Design Wheel`：`[14, 21, 22, 24, 37]`（和 118、奇偶 2:3、AC 6、4 尾、反擁擠 61.8）
+  - **組合覆蓋效率**：涵蓋 **`18 / 25` 顆不重複球**（由 v2.0 之 17 顆提升）、**`45 / 50` 異雙碼配對**（由 42 提升）、**`49 / 50` 異三碼配對**（由 46 提升），任兩組最大重疊降至 **3 碼**，平均反擁擠 `81.4`。
+  - **每日 5 組歷史盲測（更新後，每期 NT$250 vs 隨機 5 組）**：
+    - 近 1 年（313 期）：策略稅前 ROI `-87.28%`（隨機 `-81.85%`），異雙碼覆蓋 `46.01` vs 隨機 `48.68`。
+    - 全歷史 OOS（5,556 期）：策略稅前 `-74.91%`／稅後 `-76.67%`（隨機稅前 `-71.61%`／稅後 `-73.96%`）。
+- **最終全綠燈驗收結果**：
+  - `python3 -m py_compile scripts/*.py tests/*.py`：通過。
+  - `python3 -m unittest discover -s tests -v`：`25/25 OK`。
+  - `node --check assets/app.js && node --check assets/demo_bundle.js`：通過。
+  - `node --test tests/test_frontend.mjs`：`20/20 OK`。
+  - 體積與不變量：`data/summary_539.json` = `99,442 bytes`（`97.1 KB < 400 KB`）、零 `NaN`/`Infinity`、20 個 `data/history/*.json.gz` 皆 `mtime=0`、零台股四站引用、`localStorage` 僅用 `tw_539_*`。
+  - Playwright 雙視口（`1280×800` 與 `375×620`）全 6 分頁實機驗收：零水平溢位、零 `undefined`/`NaN`、0 `console.error`、0 `pageerror`、0 網路失敗、互動試算與深連結全數通過，截圖人工確認圖表完整橫幅繪製。
+

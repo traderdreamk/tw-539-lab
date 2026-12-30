@@ -75,6 +75,7 @@ def _vec_anti_crowd_scores(
     combos_sorted: np.ndarray,
     ac_model: Dict[str, Any],
     prev_set_mask: np.ndarray,
+    clip: bool = True,
 ) -> np.ndarray:
     """Vectorized 0..100 Anti-Crowd Score matching Engine 4 feature order."""
     c = combos_sorted.astype(np.int32)
@@ -112,7 +113,10 @@ def _vec_anti_crowd_scores(
     lo = float(ac_model["log_q05"])
     hi = float(ac_model["log_q95"])
     span = max(0.05, hi - lo)
-    return np.clip((1.0 - (pred_log - lo) / span) * 100.0, 1.0, 99.0)
+    raw = (1.0 - (pred_log - lo) / span) * 100.0
+    if clip:
+        return np.clip(raw, 1.0, 99.0)
+    return raw
 
 
 def _pick_best_combo(
@@ -225,10 +229,23 @@ def generate_daily5_fast(
     high_bias = np.array([0.08 if (b + 1) >= 32 else (-0.01 if (b + 1) % 10 in (7, 8) else 0.0) for b in range(NUM_BALLS)])
     pool4 = np.argsort(-(p_m7 + high_bias * SINGLE_BALL_PROB + tie))[: (12 if use_compact_wheel else 14)] + 1
     templ4 = _TEMPL_12 if use_compact_wheel else _TEMPL_14
+    prev13_mat = np.zeros((len(tickets), NUM_BALLS + 1), dtype=np.int32)
+    for ti, tk in enumerate(tickets):
+        for x in tk:
+            prev13_mat[ti, x] = 1
+
+    def _score_t4(c: np.ndarray) -> np.ndarray:
+        raw_ac = _vec_anti_crowd_scores(c, ac_model, prev_mask, clip=False)
+        ov_max_13 = np.zeros(c.shape[0], dtype=np.int32)
+        for ti in range(prev13_mat.shape[0]):
+            ov_max_13 = np.maximum(ov_max_13, prev13_mat[ti, c].sum(axis=1))
+        div_pen = 12.0 * np.maximum(0, ov_max_13 - 2)
+        return raw_ac + 3.0 * log_m7[c - 1].sum(axis=1) - div_pen
+
     t4 = _pick_best_combo(
         pool4,
         templ4,
-        lambda c: _vec_anti_crowd_scores(c, ac_model, prev_mask) + 3.0 * log_m7[c - 1].sum(axis=1),
+        _score_t4,
         chosen,
     )
     chosen.add(t4)
@@ -606,7 +623,20 @@ def run_daily5_engine(
             colds = [f"{b:02d}" for b in nums if b in cold_top6]
             rationale = f"納入高遺漏倍數冷球（{'、'.join(colds) if colds else '遺漏前段球'}），再以平衡號碼配平奇偶與和值，避免全冷極端結構。"
         elif key == "anti_crowd":
-            rationale = f"反擁擠評分達 {ac_sc:.1f}/100（依 473 期銷售正規化實證：善用反連莊 t=-9.29、32–39 高號 t=-3.70 與避開 7/8 尾 t=+4.86），降低均分上限風險。"
+            prev_set = set(int(x) for x in prev_nums)
+            rep_cnt = sum(1 for b in nums if b in prev_set)
+            high_cnt = sum(1 for b in nums if b >= 32)
+            lucky78_cnt = sum(1 for b in nums if (b % 10) in (7, 8))
+            parts = []
+            if rep_cnt > 0:
+                parts.append(f"含上期連莊 {rep_cnt} 顆（反連莊 t=-9.29）")
+            if high_cnt > 0:
+                parts.append(f"32–39 高號 {high_cnt} 顆（t=-3.70）")
+            if lucky78_cnt == 0:
+                parts.append("零 7/8 幸運尾（t=+4.86）")
+            else:
+                parts.append(f"僅 {lucky78_cnt} 顆 7/8 尾")
+            rationale = f"反擁擠評分達 {ac_sc:.1f}/100（473 期銷售正規化實證：{'、'.join(parts)}），降低頭獎 2,400 萬均分上限風險。"
         else:
             prev_covered = {b for tk in tickets_raw[:4] for b in tk}
             new_b = [f"{b:02d}" for b in nums if b not in prev_covered]

@@ -246,6 +246,14 @@ test("backtestNumbersAgainstCompact checks both 539 and 39M5 prizes accurately",
   assert.equal(bt2.grossWin, 4 * 1125);
 });
 
+test("fmtTwd formats positive, zero, and negative amounts cleanly", () => {
+  const { api } = loadAppSandbox();
+  assert.equal(api.fmtTwd(1000), "+NT$1,000");
+  assert.equal(api.fmtTwd(0), "NT$0");
+  assert.equal(api.fmtTwd(-72650), "-NT$72,650");
+  assert.equal(api.fmtTwd(-88715), "-NT$88,715");
+});
+
 test("AGENTS.md documents tw_539_* prefix and isolation red line", () => {
   assert.match(agentsMd, /tw_539_\*/);
   assert.match(agentsMd, /400 KB/);

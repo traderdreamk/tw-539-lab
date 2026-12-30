@@ -1,8 +1,8 @@
-/* 今彩 539 量化研究與每日 5 組戰情室 — 前端主程式 (v2.0) */
+/* 今彩 539 量化研究與每日 5 組戰情室 — 前端主程式 (v2.1) */
 (function () {
   "use strict";
 
-  const APP_VERSION = "2.0";
+  const APP_VERSION = "2.1";
   const VALID_TABS = new Set(["overview", "folk", "universe", "arena", "crowding", "sandbox"]);
   const TAB_ORDER = ["overview", "folk", "universe", "arena", "crowding", "sandbox"];
   const TICKET_COST = 50;
@@ -109,8 +109,9 @@
   function fmtTwd(n) {
     const v = Number(n);
     if (!Number.isFinite(v)) return "--";
-    const sign = v > 0 ? "+" : "";
-    return `${sign}NT$${Math.round(v).toLocaleString("zh-TW")}`;
+    const r = Math.round(v);
+    const sign = r > 0 ? "+" : r < 0 ? "-" : "";
+    return `${sign}NT$${Math.abs(r).toLocaleString("zh-TW")}`;
   }
 
   function calcAfterTax(gross) {
@@ -540,7 +541,9 @@
     const el = document.getElementById(canvasId);
     if (!el || typeof el.getContext !== "function") return null;
     destroyChart(canvasId);
-    const ch = new Chart(el.getContext("2d"), cfg);
+    const opts = Object.assign({}, cfg.options || {}, { animation: false });
+    const finalCfg = Object.assign({}, cfg, { options: opts });
+    const ch = new Chart(el.getContext("2d"), finalCfg);
     state.charts[canvasId] = ch;
     return ch;
   }
@@ -1039,7 +1042,7 @@
     document.getElementById("fdrCards").innerHTML = `
       <div class="lab-subtle rounded-lg p-2.5"><div class="text-slate-500 dark:text-slate-400">總檢定假設數</div><div class="text-lg font-extrabold tabular-nums">${fmtInt(fdr.total_tests)}</div></div>
       <div class="lab-subtle rounded-lg p-2.5"><div class="text-slate-500 dark:text-slate-400">未校正 p&lt;0.05</div><div class="text-lg font-extrabold tabular-nums">${fmtInt(fdr.raw_p_lt_005)}</div></div>
-      <div class="lab-subtle rounded-lg p-2.5"><div class="text-slate-500 dark:text-slate-400">純隨機預期假陽性</div><div class="text-lg font-extrabold tabular-nums">${fdr.expected_fp_null}</div></div>
+      <div class="lab-subtle rounded-lg p-2.5"><div class="text-slate-500 dark:text-slate-400">純隨機預期假陽性</div><div class="text-lg font-extrabold tabular-nums">${fdr.expected_fp_under_null}</div></div>
       <div class="lab-subtle rounded-lg p-2.5"><div class="text-slate-500 dark:text-slate-400">BH-FDR 真顯著存活</div><div class="text-lg font-extrabold tabular-nums ${fdr.fdr_survivors_count > 0 ? "text-rose-500" : "text-emerald-500"}">${fdr.fdr_survivors_count}</div></div>
     `;
     const famNames = { ball_freq: "39 球頻率", draw_order_pos: "落球順位(5×39)", runs: "游程檢定", lag_1: "Lag-1 自相關", lag_2: "Lag-2", lag_3: "Lag-3", lag_4: "Lag-4", lag_5: "Lag-5" };
@@ -1673,6 +1676,7 @@
     safeSetStorage,
     parseUrlTab,
     pad2,
+    fmtTwd,
     calcAfterTax,
     parseBallsInput,
     computeAcValue,
