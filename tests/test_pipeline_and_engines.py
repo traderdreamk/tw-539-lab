@@ -399,6 +399,17 @@ class TestCombinatoricsAndEngines(unittest.TestCase):
                 err_msg=f"Lookahead leakage detected in {m}!",
             )
 
+    def test_crowding_engine_on_real_archive(self):
+        gz_files = sorted(HISTORY_DIR.glob("*.json.gz"))
+        if not gz_files:
+            self.skipTest("Archive not yet built")
+        draws = load_all_draws(HISTORY_DIR)
+        cr = run_crowding_engine(draws)
+        self.assertTrue(cr["sufficient_sample"])
+        self.assertGreaterEqual(cr["n_sales_draws"], 400)
+        self.assertGreater(cr["oos_validation"]["oos_spearman"], 0.2)
+        self.assertLess(cr["oos_validation"]["oos_spearman_p"], 0.001)
+
 
 if __name__ == "__main__":
     unittest.main()
