@@ -1,0 +1,17 @@
+{
+  "name": "今彩 539 量化研究與每日 5 組戰情室 v2.0",
+  "short_name": "539 量化室",
+  "description": "台灣彩券今彩 539 單一彩種統計研究、575,757 全組合精確窮舉、民間版路打假、8 大模型 Walk-Forward 推論、大眾擁擠度實證與每日 5 組戰情卡（純研究非盈利）。",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#050914",
+  "theme_color": "#050914",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230ea5e9'/%3E%3Cstop offset='100%25' stop-color='%236366f1'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Ccircle cx='22' cy='25' r='9' fill='white' fill-opacity='0.95'/%3E%3Ccircle cx='42' cy='25' r='9' fill='%23fbbf24'/%3E%3Ccircle cx='32' cy='43' r='9' fill='%23fb7185'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}

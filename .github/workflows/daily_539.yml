@@ -1,0 +1,96 @@
+name: 每日今彩 539 自動更新 (Daily 539 Sync)
+
+on:
+  schedule:
+    # 台灣時間週一至六 22:20（UTC 14:20），待官方 21:30 獎號與 22:00 獎金表公布後執行
+    - cron: '20 14 * * 1-6'
+  workflow_dispatch:
+
+concurrency:
+  group: tw-539-data-lock
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  daily-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 取得最新程式碼
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: 設定 Python 環境
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 設定 Node.js 環境
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 安裝 Python 相依套件
+        run: pip install -r requirements.txt
+
+      - name: 抓取最新獎號、修補 prizes_pending 與交叉驗證
+        run: python -u scripts/fetch_539.py --mode daily
+
+      - name: 重算五大研究引擎、每日 5 組戰情卡與離線備援
+        run: python -u scripts/build_all.py
+
+      - name: CI 守門員：檢查 JSON 體積 (<400 KB)、嚴格 JSON 與 .json.gz mtime=0
+        run: |
+          python - <<'PY'
+          import json, os, struct
+          from pathlib import Path
+
+          s = os.path.getsize("data/summary_539.json")
+          assert s < 400 * 1024, f"summary_539.json exceeds 400 KB red line: {s} B ({s/1024:.1f} KB)"
+
+          def _reject_const(x):
+              raise ValueError(f"Invalid JSON constant: {x}")
+
+          with open("data/summary_539.json", encoding="utf-8") as fp:
+              json.load(fp, parse_constant=_reject_const)
+          with open("data/draws_compact.json", encoding="utf-8") as fp:
+              json.load(fp, parse_constant=_reject_const)
+
+          gz_files = sorted(Path("data/history").glob("*.json.gz"))
+          assert gz_files, "No .json.gz files found under data/history/"
+          for gz_p in gz_files:
+              raw = gz_p.read_bytes()
+              assert len(raw) >= 10 and raw[:2] == b"\x1f\x8b", f"Invalid gzip header: {gz_p}"
+              mtime = struct.unpack("<I", raw[4:8])[0]
+              assert mtime == 0, f"Gzip mtime must be 0 on {gz_p}, got {mtime}"
+
+          print(f"CI Guard OK: summary={s/1024:.1f}KB (<400KB), gz_mtime0={len(gz_files)} files")
+          PY
+
+      - name: 執行全套 Python 與前端單元測試
+        run: |
+          python -m py_compile scripts/*.py tests/*.py
+          python -m unittest discover -s tests -v
+          node --check assets/app.js
+          node --check assets/demo_bundle.js
+          node --test tests/test_frontend.mjs
+
+      - name: 提交更新資料（安全 rebase 防撞推送）
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/ assets/demo_bundle.js
+          if git diff --staged --quiet; then
+            echo "本期無新資料變更，跳過提交"
+          else
+            git commit -m "data: 每日今彩 539 更新與五大引擎重算 (v2.0)"
+            for i in 1 2 3; do
+              git pull --rebase --autostash origin main
+              git push && exit 0
+              sleep 4
+            done
+            exit 1
+          fi

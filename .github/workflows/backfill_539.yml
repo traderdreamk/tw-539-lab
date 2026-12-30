@@ -1,0 +1,118 @@
+name: 歷史回補與殘缺自癒 (Backfill & Repair 539)
+
+on:
+  schedule:
+    # 每週日台灣時間 04:00（UTC 週六 20:00）檢查是否有缺年或殘留 prizes_pending，補滿自動煞車
+    - cron: '0 20 * * 6'
+  workflow_dispatch:
+    inputs:
+      start_year:
+        description: '起始年份（預設 2007）'
+        required: false
+        default: '2007'
+        type: string
+      max_years:
+        description: '單批最多抓取年份數'
+        required: false
+        default: '25'
+        type: string
+
+concurrency:
+  group: tw-539-data-lock
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: 取得最新程式碼
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: 設定 Python 環境
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 自動煞車檢查（2007–今年無缺年且無 prizes_pending 即自動跳過）
+        id: brake
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "Manual dispatch: proceed."
+            echo "need_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python - <<'PY'
+          import datetime as dt, gzip, json, os
+          from pathlib import Path
+
+          cur_year = (dt.datetime.now(dt.timezone(dt.timedelta(hours=8)))).year
+          missing_years = []
+          pending_cnt = 0
+          for y in range(2007, cur_year + 1):
+              p = Path(f"data/history/{y}.json.gz")
+              if not p.exists():
+                  missing_years.append(y)
+                  continue
+              with gzip.open(p, "rt", encoding="utf-8") as fp:
+                  obj = json.load(fp)
+              for d in (obj.get("draws") or []):
+                  if d.get("prizes_pending"):
+                      pending_cnt += 1
+          need = "true" if (missing_years or pending_cnt > 0) else "false"
+          print(f"Auto-brake: missing_years={missing_years}, prizes_pending={pending_cnt}, need_run={need}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fp:
+              fp.write(f"need_run={need}\n")
+          PY
+
+      - name: 安裝 Python 相依套件
+        if: steps.brake.outputs.need_run == 'true'
+        run: pip install -r requirements.txt
+
+      - name: 執行分批回補與殘缺修補
+        if: steps.brake.outputs.need_run == 'true'
+        run: python -u scripts/fetch_539.py --mode repair --start-year "${{ inputs.start_year || '2007' }}" --max-years "${{ inputs.max_years || '25' }}"
+
+      - name: 重算五大研究引擎與離線備援
+        if: steps.brake.outputs.need_run == 'true'
+        run: python -u scripts/build_all.py
+
+      - name: CI 守門員：驗證 JSON 體積與 .json.gz mtime=0
+        if: steps.brake.outputs.need_run == 'true'
+        run: |
+          python - <<'PY'
+          import json, os, struct
+          from pathlib import Path
+
+          s = os.path.getsize("data/summary_539.json")
+          assert s < 400 * 1024, f"summary_539.json exceeds 400 KB: {s}"
+          with open("data/summary_539.json", encoding="utf-8") as fp:
+              json.load(fp, parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x)))
+          for gz_p in sorted(Path("data/history").glob("*.json.gz")):
+              raw = gz_p.read_bytes()
+              assert raw[:2] == b"\x1f\x8b" and struct.unpack("<I", raw[4:8])[0] == 0, f"mtime!=0 on {gz_p}"
+          print(f"CI Guard OK: {s/1024:.1f}KB")
+          PY
+
+      - name: 提交回補進度（安全 rebase 推送）
+        if: steps.brake.outputs.need_run == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/ assets/demo_bundle.js
+          if git diff --staged --quiet; then
+            echo "無新回補資料變更"
+          else
+            git commit -m "data: 回補歷史期數與修補 prizes_pending (v2.0)"
+            for i in 1 2 3; do
+              git pull --rebase --autostash origin main
+              git push && exit 0
+              sleep 4
+            done
+            exit 1
+          fi

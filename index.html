@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="color-scheme" content="dark light" />
+  <script>
+    (function () {
+      var mode = "dark";
+      try {
+        var saved = localStorage.getItem("tw_539_theme");
+        if (saved === "light" || saved === "dark") mode = saved;
+      } catch (_e) {}
+      var root = document.documentElement;
+      if (mode === "light") root.classList.remove("dark");
+      else root.classList.add("dark");
+      var meta = document.querySelector('meta[name="color-scheme"]');
+      if (meta) meta.setAttribute("content", mode === "light" ? "light dark" : "dark light");
+    })();
+  </script>
+  <title>今彩 539 量化研究與每日 5 組戰情室 v2.0｜tw-539-lab</title>
+  <meta name="theme-color" content="#050914" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="539 量化室" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230ea5e9'/%3E%3Cstop offset='100%25' stop-color='%236366f1'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Ccircle cx='22' cy='25' r='9' fill='white' fill-opacity='0.95'/%3E%3Ccircle cx='42' cy='25' r='9' fill='%23fbbf24'/%3E%3Ccircle cx='32' cy='43' r='9' fill='%23fb7185'/%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ["Inter", '"Noto Sans TC"', '"PingFang TC"', '"Microsoft JhengHei"', "system-ui", "sans-serif"],
+            mono: ['"JetBrains Mono"', "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+          },
+        },
+      },
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --surface-page: #f4f6f9;
+      --surface-card: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border-soft: rgba(15, 23, 42, 0.09);
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --accent: #0284c7;
+      --accent-soft: rgba(14, 165, 233, 0.14);
+      scrollbar-color: rgba(100, 116, 139, 0.45) transparent;
+    }
+    html.dark {
+      color-scheme: dark;
+      --surface-page: #050914;
+      --surface-card: #0c1324;
+      --surface-subtle: #111b31;
+      --border-soft: rgba(148, 163, 184, 0.14);
+      --text-main: #e2e8f0;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.16);
+      scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+      background-color: var(--surface-page);
+      color: var(--text-main);
+      font-feature-settings: "tnum" 1, "cv02" 1;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: clip;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .lab-card {
+      background-color: var(--surface-card);
+      border: 1px solid var(--border-soft);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 18px rgba(15, 23, 42, 0.03);
+    }
+    html.dark .lab-card {
+      box-shadow: 0 1px 0 rgba(148, 163, 184, 0.06) inset, 0 12px 28px rgba(0, 0, 0, 0.34);
+    }
+    .lab-subtle {
+      background-color: var(--surface-subtle);
+      border: 1px solid var(--border-soft);
+    }
+    /* Single-row accessible tablist with shape + color indicator (WCAG 1.4.1) */
+    .tab-bar {
+      display: flex;
+      overflow-x: auto;
+      gap: 0.25rem;
+      scrollbar-width: none;
+    }
+    .tab-bar::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      position: relative;
+      flex: none;
+      white-space: nowrap;
+      padding: 0.65rem 0.9rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      border-radius: 0.5rem 0.5rem 0 0;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+    .tab-btn:hover {
+      color: var(--text-main);
+      background-color: var(--accent-soft);
+    }
+    .tab-btn[aria-selected="true"] {
+      color: var(--accent);
+    }
+    .tab-btn[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 3px solid var(--accent);
+    }
+    /* Ball pills by 4-zone palette (high contrast in both light & dark) */
+    .ball-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 2.15rem;
+      height: 2.15rem;
+      border-radius: 9999px;
+      font-weight: 800;
+      font-size: 0.9rem;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      box-shadow: 0 2px 6px rgba(2, 6, 23, 0.22);
+      flex: none;
+    }
+    .ball-sm { width: 1.7rem; height: 1.7rem; font-size: 0.78rem; }
+    .ball-z0 { background: linear-gradient(145deg, #0284c7, #0369a1); color: #ffffff; }
+    .ball-z1 { background: linear-gradient(145deg, #d97706, #b45309); color: #ffffff; }
+    .ball-z2 { background: linear-gradient(145deg, #e11d48, #be123c); color: #ffffff; }
+    .ball-z3 { background: linear-gradient(145deg, #6366f1, #4338ca); color: #ffffff; }
+    .ball-order {
+      background-color: var(--surface-subtle);
+      color: var(--text-main);
+      border: 1px solid var(--border-soft);
+      box-shadow: none;
+    }
+    /* Sandbox 39-ball selector buttons */
+    .pick-ball {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 0.6rem;
+      font-weight: 700;
+      font-size: 0.85rem;
+      border: 1px solid var(--border-soft);
+      background-color: var(--surface-subtle);
+      color: var(--text-main);
+      transition: transform 0.1s ease, background-color 0.12s ease, border-color 0.12s ease;
+    }
+    .pick-ball:hover { transform: translateY(-1px); border-color: var(--accent); }
+    .pick-ball.state-must { background: #0284c7; color: #ffffff; border-color: #38bdf8; }
+    .pick-ball.state-kill { background: #be123c; color: #ffffff; border-color: #fb7185; text-decoration: line-through; }
+    .pick-ball.state-check { background: #6366f1; color: #ffffff; border-color: #a5b4fc; }
+    /* Accessible sticky data table */
+    .table-wrap { overflow: auto; max-inline-size: 100%; }
+    .table-sticky { border-collapse: separate; border-spacing: 0; width: 100%; }
+    .table-sticky thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background-color: var(--surface-card);
+      border-bottom: 1px solid var(--border-soft);
+      white-space: nowrap;
+    }
+    .table-sticky td, .table-sticky th { white-space: nowrap; }
+    .table-sticky th.sticky-col,
+    .table-sticky td.sticky-col {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      background-color: var(--surface-card);
+      border-right: 1px solid var(--border-soft);
+    }
+    .table-sticky thead th.sticky-col { z-index: 3; }
+    /* Native modal dialog per Modern Web Guidance */
+    dialog:modal {
+      overscroll-behavior: contain;
+      background-color: var(--surface-card);
+      color: var(--text-main);
+      border: 1px solid var(--border-soft);
+      border-radius: 1rem;
+      padding: 0;
+      width: min(94vw, 680px);
+      max-height: 86dvh;
+      margin: auto;
+    }
+    dialog::backdrop {
+      overflow: hidden;
+      overscroll-behavior: contain;
+      background: rgba(2, 6, 23, 0.7);
+      backdrop-filter: blur(4px);
+    }
+    dialog:not([open]) { display: none; }
+    @supports not (scrollbar-color: auto) {
+      .scroll-thin { scrollbar-width: auto; }
+      .scroll-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+      .scroll-thin::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 9999px; }
+    }
+    .chart-box { position: relative; width: 100%; height: 260px; }
+    .chart-box-sm { position: relative; width: 100%; height: 220px; }
+    .chart-box-lg { position: relative; width: 100%; height: 300px; }
+    .badge-ok { background: rgba(16, 185, 129, 0.16); color: #047857; border: 1px solid rgba(16, 185, 129, 0.35); }
+    html.dark .badge-ok { color: #6ee7b7; }
+    .badge-warn { background: rgba(245, 158, 11, 0.16); color: #b45309; border: 1px solid rgba(245, 158, 11, 0.35); }
+    html.dark .badge-warn { color: #fcd34d; }
+    .badge-bad { background: rgba(244, 63, 94, 0.16); color: #be123c; border: 1px solid rgba(244, 63, 94, 0.35); }
+    html.dark .badge-bad { color: #fda4af; }
+    .badge-info { background: rgba(14, 165, 233, 0.15); color: #0369a1; border: 1px solid rgba(14, 165, 233, 0.35); }
+    html.dark .badge-info { color: #7dd3fc; }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: 2px;
+    }
+    #toastRegion {
+      position: fixed;
+      bottom: 1.25rem;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased transition-colors duration-200">
+
+  <!-- 頂部標題與單排 6 分頁導覽列 -->
+  <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 pt-2.5 pb-1 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-sm flex-none">
+          <i data-lucide="sigma" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight truncate">今彩 539 量化研究戰情室</h1>
+            <span id="appVersionBadge" class="hidden sm:inline-flex text-[11px] font-mono px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/25">v2.0</span>
+          </div>
+          <p id="headerMetaText" class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">載入公開歷史開獎資料中...</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 flex-none">
+        <button id="methodBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="研究方法與免責聲明">
+          <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">方法論</span>
+        </button>
+        <button id="themeToggleBtn" type="button" class="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="切換深淺色主題" title="切換深淺色主題">
+          <i data-lucide="sun-moon" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto px-3 sm:px-6">
+      <div id="mainTablist" class="tab-bar" role="tablist" aria-label="今彩 539 研究分頁">
+        <button type="button" role="tab" class="tab-btn" id="tab-overview" data-tab="overview" aria-selected="true">戰情總覽 &amp; 5 組</button>
+        <button type="button" role="tab" class="tab-btn" id="tab-folk" data-tab="folk" aria-selected="false">民間算牌 &amp; 版路</button>
+        <button type="button" role="tab" class="tab-btn" id="tab-universe" data-tab="universe" aria-selected="false">39 球 &amp; 57.5 萬理論</button>
+        <button type="button" role="tab" class="tab-btn" id="tab-arena" data-tab="arena" aria-selected="false">8 大模型競技場</button>
+        <button type="button" role="tab" class="tab-btn" id="tab-crowding" data-tab="crowding" aria-selected="false">大眾擁擠度</button>
+        <button type="button" role="tab" class="tab-btn" id="tab-sandbox" data-tab="sandbox" aria-selected="false">濾網 &amp; 對獎沙盒</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-4">
+
+    <!-- 醒目科學研究免責聲明 -->
+    <div class="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs sm:text-sm text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+      <i data-lucide="flask-conical" class="w-4 h-4 mt-0.5 flex-none"></i>
+      <div class="min-w-0 leading-relaxed">
+        <strong>科學研究聲明（非盈利、無投注功能）：</strong>
+        本站 100% 專注於台灣彩券「今彩 539」單一彩種（<span class="font-mono tabular-nums">C(39,5)=575,757</span>）。每次開獎為物理獨立事件，長期期望值為負；下列「5 組戰情預測」係整合統計推論、結構濾網、反擁擠最佳化與旋轉矩陣覆蓋之實驗展示，<strong>不保證中獎</strong>，請理性看待機率真相。
+      </div>
+    </div>
+
+    <!-- 離線備援與資料狀態提示 -->
+    <div id="dataSourceBanner" class="hidden rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs text-sky-800 dark:text-sky-200"></div>
+
+    <!-- ================= TAB 1: 戰情總覽 & 每日 5 組預測卡 ================= -->
+    <section id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="space-y-4">
+      <!-- 3 秒結論卡 (4 張 KPI 卡) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" id="summaryCardsGrid">
+        <div class="lab-card rounded-2xl p-4 space-y-2">
+          <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
+            <span>最新開獎結果</span>
+            <span id="kpiLatestBadge" class="px-1.5 py-0.5 rounded text-[10px] font-bold badge-info">--</span>
+          </div>
+          <div id="kpiLatestMeta" class="text-xs font-mono text-slate-500 dark:text-slate-400">--</div>
+          <div id="kpiLatestBalls" class="flex items-center gap-1.5 flex-wrap pt-0.5"></div>
+          <div id="kpiLatestOrder" class="text-[11px] text-slate-500 dark:text-slate-400">落球序：--</div>
+        </div>
+
+        <div class="lab-card rounded-2xl p-4 space-y-1.5">
+          <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
+            <span>物理隨機性審計</span>
+            <span id="kpiRandBadge" class="px-1.5 py-0.5 rounded text-[10px] font-bold badge-ok">--</span>
+          </div>
+          <div id="kpiRandMain" class="text-xl font-extrabold tabular-nums">χ² p = --</div>
+          <div id="kpiRandSub" class="text-xs text-slate-500 dark:text-slate-400 leading-snug">BH-FDR 多重檢定：--</div>
+        </div>
+
+        <div class="lab-card rounded-2xl p-4 space-y-1.5">
+          <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
+            <span>8 大模型競技場榜首</span>
+            <span id="kpiArenaBadge" class="px-1.5 py-0.5 rounded text-[10px] font-bold badge-info">--</span>
+          </div>
+          <div id="kpiArenaMain" class="text-lg font-extrabold truncate">--</div>
+          <div id="kpiArenaSub" class="text-xs text-slate-500 dark:text-slate-400 leading-snug">Top-5 平均命中：--（理論 0.641）</div>
+        </div>
+
+        <div class="lab-card rounded-2xl p-4 space-y-1.5">
+          <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
+            <span>大眾擁擠度實證</span>
+            <span id="kpiCrowdBadge" class="px-1.5 py-0.5 rounded text-[10px] font-bold badge-warn">--</span>
+          </div>
+          <div id="kpiCrowdMain" class="text-xl font-extrabold tabular-nums">ρ = --</div>
+          <div id="kpiCrowdSub" class="text-xs text-slate-500 dark:text-slate-400 leading-snug">OOS R² = -- / 頭獎均分風險</div>
+        </div>
+      </div>
+
+      <!-- 下一期 5 組預測號碼戰情卡 -->
+      <div class="lab-card rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-200/70 dark:border-slate-800/70 pb-3">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="text-base sm:text-lg font-extrabold">下一期 5 組預測選號戰情卡</h2>
+              <span id="nextDrawBadge" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold badge-info">--</span>
+            </div>
+            <p id="nextDrawSub" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">結合 M7 集成、M4 民間共振、M2 遺漏回歸、反擁擠最佳化與旋轉矩陣補洞</p>
+          </div>
+          <button id="copyAll5Btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white shadow-sm flex-none">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            複製全部 5 組
+          </button>
+        </div>
+        <div id="daily5Cards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3"></div>
+      </div>
+
+      <!-- 5 組覆蓋矩陣 + 歷史盲測成績單 -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-5 lab-card rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm sm:text-base font-extrabold">5 組覆蓋矩陣與互補效率</h3>
+            <span id="portfolioBadge" class="text-xs font-mono px-2 py-0.5 rounded badge-info">--</span>
+          </div>
+          <div id="portfolioKpis" class="grid grid-cols-3 gap-2 text-center"></div>
+          <div tabindex="0" role="region" aria-label="5 組號碼重疊矩陣" class="table-wrap scroll-thin">
+            <table class="table-sticky text-xs tabular-nums" id="overlapMatrixTable"></table>
+          </div>
+          <div id="coveredBallsStrip" class="flex flex-wrap gap-1 pt-1"></div>
+        </div>
+
+        <div class="lg:col-span-7 lab-card rounded-2xl p-4 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h3 class="text-sm sm:text-base font-extrabold">每日 5 組策略 vs 隨機機選 5 組盲測成績單</h3>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">每期固定成本 NT$250，嚴格零偷看（含台灣稅後規則：單注 &gt; NT$5,000 扣 20.4%）</p>
+            </div>
+            <div class="inline-flex rounded-lg p-0.5 lab-subtle text-xs font-semibold flex-none" role="group" aria-label="回測期間切換">
+              <button type="button" id="btRange1y" class="px-2.5 py-1 rounded-md bg-sky-600 text-white">近 1 年</button>
+              <button type="button" id="btRangeFull" class="px-2.5 py-1 rounded-md text-slate-600 dark:text-slate-300">全歷史 OOS</button>
+            </div>
+          </div>
+          <div id="daily5BtStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs"></div>
+          <div class="chart-box"><canvas id="daily5EquityChart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- 近 10 期開獎速查 -->
+      <div class="lab-card rounded-2xl p-4 space-y-2.5">
+        <h3 class="text-sm sm:text-base font-extrabold">近 10 期真實開獎紀錄（大小順序 / 落球順序 / 頭獎注數）</h3>
+        <div tabindex="0" role="region" aria-label="近 10 期開獎紀錄" class="table-wrap scroll-thin">
+          <table class="table-sticky text-xs sm:text-sm tabular-nums" id="recent10Table"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 2: 民間算牌與版路研究室 ================= -->
+    <section id="panel-folk" role="tabpanel" aria-labelledby="tab-folk" hidden class="space-y-4">
+      <!-- 核心打假結論卡 -->
+      <div class="lab-card rounded-2xl p-4 sm:p-5 space-y-3 border-l-4 border-l-rose-500">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="px-2 py-0.5 rounded text-xs font-bold badge-bad">大數據打假報告</span>
+          <h2 class="text-base sm:text-lg font-extrabold">定距加減版路「連準第 N 期」真實下期命中率實證</h2>
+        </div>
+        <p id="folkDebunkVerdict" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">--</p>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="chart-box"><canvas id="streakDebunkChart"></canvas></div>
+          <div tabindex="0" role="region" aria-label="版路連準命中率表" class="table-wrap scroll-thin">
+            <table class="table-sticky text-xs tabular-nums" id="streakDebunkTable"></table>
+          </div>
+        </div>
+        <div id="consensusBox" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1"></div>
+      </div>
+
+      <!-- 當期活版路清單 & 拖牌推薦 -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-8 lab-card rounded-2xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm sm:text-base font-extrabold">當期活版路掃描（975 條規則中連準 ≥3 期）</h3>
+            <span id="livePatternCountBadge" class="px-2 py-0.5 rounded text-xs font-mono badge-info">--</span>
+          </div>
+          <div tabindex="0" role="region" aria-label="當期活版路清單" class="table-wrap scroll-thin max-h-80">
+            <table class="table-sticky text-xs tabular-nums" id="livePatternsTable"></table>
+          </div>
+        </div>
+        <div class="lg:col-span-4 lab-card rounded-2xl p-4 space-y-2.5">
+          <h3 class="text-sm sm:text-base font-extrabold">拖牌共現 OOS 衰減與下期 Top-12</h3>
+          <div id="dragOosBox" class="space-y-2 text-xs"></div>
+          <div id="nextDragStrip" class="flex flex-wrap gap-1.5 pt-1"></div>
+        </div>
+      </div>
+
+      <!-- 尾數 / 連莊 / 鄰號 / 斷區 / 合數 -->
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div class="lab-card rounded-2xl p-4 space-y-2.5">
+          <h3 class="text-sm font-extrabold">0–9 尾數冷熱與同尾率（理論 60.78%）</h3>
+          <div id="sameTailBadge" class="text-xs text-slate-500 dark:text-slate-400">--</div>
+          <div class="chart-box-sm"><canvas id="tailBarChart"></canvas></div>
+        </div>
+        <div class="lab-card rounded-2xl p-4 space-y-2.5">
+          <h3 class="text-sm font-extrabold">連莊・隔期回補・±1 鄰號實證</h3>
+          <div id="repeatNeighborStats" class="space-y-2 text-xs"></div>
+          <h4 class="text-xs font-bold pt-2 text-slate-500 dark:text-slate-400">四區段斷區頻率（實際 vs 理論）</h4>
+          <div id="zoneEmptyTableBox" class="text-xs"></div>
+        </div>
+        <div class="lab-card rounded-2xl p-4 space-y-2.5">
+          <h3 class="text-sm font-extrabold">Lag-1 單星拖牌 Lift 概覽（前 10 熱門對）</h3>
+          <div tabindex="0" role="region" aria-label="熱門拖牌清單" class="table-wrap scroll-thin max-h-64">
+            <table class="table-sticky text-xs tabular-nums" id="topDragTable"></table>
+          </div>
+          <div id="dragFdrNote" class="text-[11px] text-slate-500 dark:text-slate-400"></div>
+        </div>
+      </div>
+
+      <!-- 拖牌 39x39 熱力矩陣 -->
+      <div class="lab-card rounded-2xl p-4 space-y-2">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <h3 class="text-sm sm:text-base font-extrabold">39×39 單星拖牌（Lag-1）Lift 熱力圖</h3>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400">藍=低於 1.0x / 灰=隨機 1.0x / 紅=高於 1.0x（檢視雜訊均勻性）</span>
+        </div>
+        <div tabindex="0" role="region" aria-label="39x39 拖牌熱力圖" class="table-wrap scroll-thin">
+          <canvas id="dragHeatmapCanvas" width="780" height="420" class="w-full max-w-[780px] h-auto rounded-lg"></canvas>
+        </div>
+      </div>
+
+      <!-- 反向殺牌引擎盲測 -->
+      <div class="lab-card rounded-2xl p-4 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <h3 class="text-sm sm:text-base font-extrabold">反向殺牌引擎盲測（一次殺 5 / 10 / 15 顆之誤殺率 vs 超幾何理論）</h3>
+          <span id="killEvalBadge" class="text-xs font-mono px-2 py-0.5 rounded badge-warn">--</span>
+        </div>
+        <div tabindex="0" role="region" aria-label="殺牌盲測結果表" class="table-wrap scroll-thin">
+          <table class="table-sticky text-xs tabular-nums" id="killBallsTable"></table>
+        </div>
+        <div id="nextKillStrip" class="lab-subtle rounded-xl p-3 text-xs space-y-1.5"></div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 3: 39 球全景 & 575,757 精確理論 ================= -->
+    <section id="panel-universe" role="tabpanel" aria-labelledby="tab-universe" hidden class="space-y-4">
+      <!-- 物理隨機審計 FDR & 落球順位 -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 lab-card rounded-2xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <h2 class="text-sm sm:text-base font-extrabold">Benjamini-Hochberg FDR 多重檢定總覽</h2>
+            <span id="fdrHeaderBadge" class="text-xs font-bold px-2 py-0.5 rounded badge-ok">--</span>
+          </div>
+          <div id="fdrCards" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs"></div>
+          <div id="fdrFamilyTableBox" tabindex="0" role="region" aria-label="FDR 家族明細" class="table-wrap scroll-thin"></div>
+        </div>
+        <div class="lg:col-span-5 lab-card rounded-2xl p-4 space-y-2.5">
+          <h3 class="text-sm sm:text-base font-extrabold">落球順位（第 1～5 支）獨立均勻度檢定</h3>
+          <div id="drawOrderAuditBox" class="text-xs space-y-2"></div>
+          <div class="chart-box-sm"><canvas id="lagAutocorrChart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- 575,757 理論精確曲線 vs 歷史實際 -->
+      <div class="lab-card rounded-2xl p-4 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h3 class="text-sm sm:text-base font-extrabold">575,757 全組合精確理論曲線 vs 歷史實際分佈</h3>
+            <p id="combChi2Text" class="text-xs text-slate-500 dark:text-slate-400">Pearson χ² 適配度檢定：--</p>
+          </div>
+          <div class="flex flex-wrap gap-1" id="combMetricBtns" role="group" aria-label="結構指標選擇"></div>
+        </div>
+        <div class="chart-box-lg"><canvas id="combDistChart"></canvas></div>
+        <div id="exactAnchorsStrip" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs"></div>
+      </div>
+
+      <!-- 39 球冷熱 / 遺漏全景表 -->
+      <div class="lab-card rounded-2xl p-4 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h3 class="text-sm sm:text-base font-extrabold">39 球頻率、Z-score 與遺漏全景表</h3>
+            <p id="windowAuditText" class="text-xs text-slate-500 dark:text-slate-400">--</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <label for="universeWindowSelect" class="text-xs font-semibold">視窗：</label>
+            <select id="universeWindowSelect" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-semibold">
+              <option value="all">全期間</option>
+              <option value="last_1000">近 1000 期</option>
+              <option value="last_500">近 500 期</option>
+              <option value="last_300">近 300 期</option>
+              <option value="last_100">近 100 期</option>
+              <option value="era_5">第 5 屆 (2024+)</option>
+              <option value="era_4">第 4 屆 (2014–2023)</option>
+              <option value="era_3">第 3 屆 (2007–2013)</option>
+            </select>
+          </div>
+        </div>
+        <div class="chart-box"><canvas id="ballZscoreChart"></canvas></div>
+        <div tabindex="0" role="region" aria-label="39 球統計全景表" class="table-wrap scroll-thin max-h-96">
+          <table class="table-sticky text-xs tabular-nums" id="ballUniverseTable"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 4: 8 大模型回測競技場 ================= -->
+    <section id="panel-arena" role="tabpanel" aria-labelledby="tab-arena" hidden class="space-y-4">
+      <div class="lab-card rounded-2xl p-4 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold">8 大模型嚴格 Walk-Forward 排行榜</h2>
+            <p id="arenaMetaText" class="text-xs text-slate-500 dark:text-slate-400">零偷看滾動盲測（依 Proper Scoring Rule: Log-Loss 排序）</p>
+          </div>
+          <div class="text-xs font-mono px-2 py-1 rounded lab-subtle" id="metaWeightsPill">--</div>
+        </div>
+        <div tabindex="0" role="region" aria-label="8 大模型指標排行榜" class="table-wrap scroll-thin">
+          <table class="table-sticky text-xs tabular-nums" id="arenaLeaderboardTable"></table>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 lab-card rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <h3 class="text-sm sm:text-base font-extrabold">單注 Top-5 歷史真實台幣權益曲線</h3>
+            <div class="inline-flex rounded-lg p-0.5 lab-subtle text-xs font-semibold" role="group" aria-label="稅前稅後切換">
+              <button type="button" id="eqTaxPre" class="px-2.5 py-1 rounded-md bg-sky-600 text-white">稅前</button>
+              <button type="button" id="eqTaxPost" class="px-2.5 py-1 rounded-md text-slate-600 dark:text-slate-300">台灣稅後</button>
+            </div>
+          </div>
+          <div class="chart-box-lg"><canvas id="arenaEquityChart"></canvas></div>
+        </div>
+        <div class="lg:col-span-5 lab-card rounded-2xl p-4 space-y-3">
+          <h3 class="text-sm sm:text-base font-extrabold">M6 機器學習過擬合診斷 &amp; 特徵重要度</h3>
+          <div id="mlDiagStats" class="grid grid-cols-2 gap-2 text-xs"></div>
+          <div class="chart-box-sm"><canvas id="mlFeatImpChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 lab-card rounded-2xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm sm:text-base font-extrabold">各年度穩定度拆解（Top-5 命中 &amp; ROI）</h3>
+            <select id="yearlyModelSelect" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-semibold"></select>
+          </div>
+          <div tabindex="0" role="region" aria-label="各年度穩定度" class="table-wrap scroll-thin max-h-72">
+            <table class="table-sticky text-xs tabular-nums" id="yearlyStabilityTable"></table>
+          </div>
+        </div>
+        <div class="lg:col-span-5 lab-card rounded-2xl p-4 space-y-2.5">
+          <h3 class="text-sm sm:text-base font-extrabold">39 樂合彩（二合／三合／四合）基準</h3>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">以每模型 Top-2/3/4 球檢驗同期 39 樂合彩開獎（單注 NT$25 基準）</p>
+          <div tabindex="0" role="region" aria-label="39 樂合彩基準" class="table-wrap scroll-thin max-h-72">
+            <table class="table-sticky text-xs tabular-nums" id="m39BenchTable"></table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 5: 大眾擁擠度博弈實驗室 ================= -->
+    <section id="panel-crowding" role="tabpanel" aria-labelledby="tab-crowding" hidden class="space-y-4">
+      <div class="lab-card rounded-2xl p-4 sm:p-5 space-y-3 border-l-4 border-l-emerald-500">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <h2 class="text-base sm:text-lg font-extrabold">大眾擁擠度逆向研究（公開資料最可能出現真訊號的維度）</h2>
+          <span id="crowdSampleBadge" class="text-xs font-mono px-2 py-0.5 rounded badge-ok">--</span>
+        </div>
+        <p id="crowdVerdictText" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">--</p>
+        <div id="crowdKpis" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs"></div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 lab-card rounded-2xl p-4 space-y-2.5">
+          <h3 class="text-sm sm:text-base font-extrabold">歷期實際擁擠度超額倍率 vs 模型預測曲線</h3>
+          <div class="chart-box"><canvas id="crowdSeriesChart"></canvas></div>
+        </div>
+        <div class="lg:col-span-5 lab-card rounded-2xl p-4 space-y-2.5">
+          <h3 class="text-sm sm:text-base font-extrabold">迴歸係數標準化影響力（OLS + BH-FDR）</h3>
+          <div class="chart-box"><canvas id="crowdCoefChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-6 lab-card rounded-2xl p-4 space-y-2.5">
+          <h3 class="text-sm sm:text-base font-extrabold">台灣彩迷「最愛簽／最擁擠」真實開獎範例</h3>
+          <div tabindex="0" role="region" aria-label="最擁擠開獎範例" class="table-wrap scroll-thin">
+            <table class="table-sticky text-xs tabular-nums" id="mostCrowdedTable"></table>
+          </div>
+        </div>
+        <div class="lg:col-span-6 lab-card rounded-2xl p-4 space-y-2.5">
+          <h3 class="text-sm sm:text-base font-extrabold">台灣彩迷「最少簽／反擁擠孤狼」真實開獎範例</h3>
+          <div tabindex="0" role="region" aria-label="最不擁擠開獎範例" class="table-wrap scroll-thin">
+            <table class="table-sticky text-xs tabular-nums" id="leastCrowdedTable"></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 互動 5 碼反擁擠試算器 + 星期幾差異 -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-6 lab-card rounded-2xl p-4 space-y-3">
+          <h3 class="text-sm sm:text-base font-extrabold">互動反擁擠評分試算器（輸入 5 碼）</h3>
+          <div class="flex gap-2">
+            <input id="crowdCalcInput" type="text" placeholder="例：01 07 08 17 28" class="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm font-mono" />
+            <button id="crowdCalcBtn" type="button" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold flex-none">試算</button>
+          </div>
+          <div id="crowdCalcResult" class="lab-subtle rounded-xl p-3 text-xs space-y-1.5">輸入 5 個 01–39 不重複號碼，立即計算反擁擠分數與均分風險提示。</div>
+        </div>
+        <div class="lg:col-span-6 lab-card rounded-2xl p-4 space-y-2.5">
+          <h3 class="text-sm sm:text-base font-extrabold">頭獎注數分佈與星期幾擁擠度</h3>
+          <div id="jackpotCapBox" class="text-xs space-y-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 6: 互動選號濾網 & 全歷史對獎沙盒 ================= -->
+    <section id="panel-sandbox" role="tabpanel" aria-labelledby="tab-sandbox" hidden class="space-y-4">
+      <!-- Part A: 結構濾網 + 旋轉矩陣 -->
+      <div class="lab-card rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold">Part A｜自訂結構濾網 ＋ 必含／殺牌 ＋ 旋轉矩陣生成器</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">點選球號循環切換：灰（中立）→ 藍（必含，最多 5 顆）→ 紅（殺牌）；即時掃描 575,757 全組合空間</p>
+          </div>
+          <button id="sbResetBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex-none">重設條件</button>
+        </div>
+
+        <div id="sbFilterGrid" class="grid grid-cols-10 sm:grid-cols-13 gap-1.5" style="grid-template-columns: repeat(auto-fill, minmax(2.2rem, 1fr));"></div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+          <label class="space-y-1"><span class="font-semibold">和值下限</span><input id="sbSumMin" type="number" value="70" min="15" max="185" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 font-mono" /></label>
+          <label class="space-y-1"><span class="font-semibold">和值上限</span><input id="sbSumMax" type="number" value="130" min="15" max="185" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 font-mono" /></label>
+          <label class="space-y-1"><span class="font-semibold">奇數顆數</span><select id="sbOddSel" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5"><option value="2,3" selected>2 或 3 奇</option><option value="1,2,3,4">1～4 奇</option><option value="all">不限</option></select></label>
+          <label class="space-y-1"><span class="font-semibold">最低 AC 值</span><select id="sbAcMin" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5"><option value="4" selected>AC ≥ 4</option><option value="3">AC ≥ 3</option><option value="0">不限</option></select></label>
+          <label class="space-y-1"><span class="font-semibold">最少異尾數</span><select id="sbTailMin" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5"><option value="4" selected>≥ 4 尾</option><option value="3">≥ 3 尾</option><option value="2">不限</option></select></label>
+          <label class="space-y-1"><span class="font-semibold">產生組數</span><select id="sbWheelCount" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5"><option value="1">1 組</option><option value="3">3 組</option><option value="5" selected>5 組</option><option value="8">8 組</option><option value="10">10 組</option></select></label>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="sbCalcBtn" type="button" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold">精確計算剩餘組合數</button>
+          <button id="sbGenWheelBtn" type="button" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-bold">旋轉矩陣產生互補選號</button>
+          <span id="sbFilterStatus" class="text-xs font-mono text-slate-600 dark:text-slate-300">尚未計算（預設條件涵蓋 41.3% 健康核心區間）</span>
+        </div>
+        <div id="sbWheelResults" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2"></div>
+      </div>
+
+      <!-- Part B: 全歷史對獎沙盒 -->
+      <div class="lab-card rounded-2xl p-4 sm:p-5 space-y-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-extrabold">Part B｜全歷史對獎沙盒（支援 2～5 碼一鍵回測數千期）</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">輸入 5 碼對照今彩 539 頭～肆獎（每注 NT$50）；輸入 2～4 碼對照 39 樂合彩二～四合（每注 NT$25）</p>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="hcInput" type="text" placeholder="輸入 2～5 個號碼，例：06 14 21 29 36" class="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm font-mono" />
+          <button id="hcRunBtn" type="button" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold flex-none">回測全歷史</button>
+        </div>
+        <div id="hcQuickLoad" class="flex flex-wrap gap-1.5 text-xs"></div>
+        <div id="hcResultBox" class="lab-subtle rounded-xl p-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300">等待輸入號碼進行全歷史回測...</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="max-w-7xl mx-auto px-3 sm:px-6 py-6 mt-6 border-t border-slate-200/70 dark:border-slate-800/70 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row items-center justify-between gap-2">
+    <div id="footerInfo">今彩 539 量化研究與每日 5 組戰情室 v2.0｜純屬個人好奇與科學研究，非盈利、無投注功能</div>
+    <div>資料以台灣彩券官方公告為準｜預設深色主題、本機設定僅使用 <code class="font-mono">tw_539_*</code></div>
+  </footer>
+
+  <!-- 方法論與免責聲明 Dialog -->
+  <dialog id="methodDialog" closedby="any" aria-labelledby="methodDialogTitle">
+    <div class="p-5 space-y-3 overflow-y-auto max-h-[82dvh] text-xs sm:text-sm leading-relaxed">
+      <div class="flex items-center justify-between border-b border-slate-200/70 dark:border-slate-800/70 pb-2.5">
+        <h1 id="methodDialogTitle" class="text-base font-extrabold">研究方法論、資料來源與統計護欄</h1>
+        <form method="dialog">
+          <button type="submit" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="關閉視窗">關閉</button>
+        </form>
+      </div>
+      <p><strong>1. 真實資料與延遲防呆：</strong>主來源優先嘗試台灣彩券官方 JSON API（<code class="font-mono">Daily539Result</code> / <code class="font-mono">39M5Result</code>）；當雲端 IP 受 HiNetCDN 阻擋時，自動以中國信託商業銀行官方派彩頁、NFD 歷年落球順序檔案、官方 API 派彩快照與樂透彩幸運發財網獎金表交叉驗證。若遇 21:30–22:00 獎金未結算期別，會標記 <code class="font-mono">prizes_pending: true</code> 並自動排程修補。</p>
+      <p><strong>2. 零偷看鐵律（Strict Walk-Forward）：</strong>所有回測、版路連準檢驗、殺牌盲測、8 大模型與每日 5 組模擬，預測第 <code class="font-mono">t</code> 期時嚴格僅使用 <code class="font-mono">1 .. t-1</code> 期資料。</p>
+      <p><strong>3. 統計誠實與多重檢定校正：</strong>同時檢驗數百至數千項假設時必產生約 5% 假陽性，因此本站統一採用 Benjamini-Hochberg FDR 校正，明確區分「未校正假陽性」與「校正後真顯著訊號」。</p>
+      <p><strong>4. 台灣稅制與均分上限：</strong>頭獎總獎金上限 NT$24,000,000（≥4 注頭獎時均分）；單注獎金 &gt; NT$5,000 依台灣現行稅率扣除 20% 所得稅與 0.4% 印花稅（實領 79.6%）。</p>
+      <p><strong>5. 隱私與資安：</strong>本站不設後端資料庫、不追蹤使用者，瀏覽器設定僅儲存於本機 <code class="font-mono">tw_539_*</code> 鍵值，並阻擋搜尋引擎索引。</p>
+    </div>
+  </dialog>
+
+  <div id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="assets/demo_bundle.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
