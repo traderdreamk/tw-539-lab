@@ -114,12 +114,12 @@ test("manifest.json is valid standalone zh-Hant PWA", () => {
   assert.ok(manifestJson.icons.length >= 1);
 });
 
-test("accessible 6-tab bar uses role=tablist and aria-selected", () => {
+test("accessible 7-tab bar uses role=tablist and aria-selected", () => {
   assert.match(indexHtml, /role="tablist"/);
   const tabBtns = [...indexHtml.matchAll(/role="tab"/g)];
-  assert.equal(tabBtns.length, 6);
+  assert.equal(tabBtns.length, 7);
   const panels = [...indexHtml.matchAll(/role="tabpanel"/g)];
-  assert.equal(panels.length, 6);
+  assert.equal(panels.length, 7);
 });
 
 test("localStorage only allows tw_539_* prefix", () => {
@@ -140,9 +140,11 @@ test("escHtml and safeHttpUrl defend against XSS payloads", () => {
   assert.equal(api.safeHttpUrl("https://www.taiwanlottery.com/"), "https://www.taiwanlottery.com/");
 });
 
-test("parseUrlTab enforces whitelist", () => {
+test("parseUrlTab enforces whitelist including kball", () => {
   const { api } = loadAppSandbox();
   assert.equal(api.parseUrlTab("?tab=arena"), "arena");
+  assert.equal(api.parseUrlTab("?tab=kball"), "kball");
+  assert.equal(api.parseUrlTab("?tab=KBALL"), "kball");
   assert.equal(api.parseUrlTab("?tab=SANDBOX"), "sandbox");
   assert.equal(api.parseUrlTab("?tab=<script>"), "overview");
   assert.equal(api.parseUrlTab("?tab=unknown"), "overview");
@@ -252,6 +254,41 @@ test("fmtTwd formats positive, zero, and negative amounts cleanly", () => {
   assert.equal(api.fmtTwd(0), "NT$0");
   assert.equal(api.fmtTwd(-72650), "-NT$72,650");
   assert.equal(api.fmtTwd(-88715), "-NT$88,715");
+});
+
+test("fmtProbPct handles tiny k=4 probabilities and invalid values", () => {
+  const { api } = loadAppSandbox();
+  assert.equal(api.fmtProbPct(12.8205, 1), "12.82%");
+  assert.equal(api.fmtProbPct(0.1094, 3), "0.109%");
+  assert.equal(api.fmtProbPct(0.006079, 4), "0.0061%");
+  assert.equal(api.fmtProbPct(NaN, 2), "--");
+  assert.equal(api.fmtProbPct(Infinity, 4), "--");
+});
+
+test("calcKballWheelMetricsJs matches exact anchors and proves EV invariance", () => {
+  const { api } = loadAppSandbox();
+  assert.equal(api.calcKballWheelMetricsJs(1, 1, 25, 7.8).anyHitPct.toFixed(2), "12.82");
+  assert.equal(api.calcKballWheelMetricsJs(1, 5, 25, 7.8).anyHitPct.toFixed(2), "51.67");
+  assert.equal(api.calcKballWheelMetricsJs(1, 10, 25, 7.8).anyHitPct.toFixed(2), "79.37");
+  assert.equal(api.calcKballWheelMetricsJs(1, 20, 25, 7.8).anyHitPct.toFixed(2), "97.98");
+  const w2 = api.calcKballWheelMetricsJs(2, 2, 25, 45.0);
+  const w12 = api.calcKballWheelMetricsJs(2, 12, 25, 45.0);
+  assert.equal(w2.bets, 1);
+  assert.equal(w12.bets, 66);
+  assert.ok(Math.abs(w2.evPct - w12.evPct) < 1e-9, `EV should be invariant: ${w2.evPct} vs ${w12.evPct}`);
+  assert.ok(w12.isNegativeEv && w12.evPct < -35);
+});
+
+test("calcMultiDrawDistJs shows negative-EV wheeling lowers probability of positive return", () => {
+  const { api } = loadAppSandbox();
+  const d1 = api.calcMultiDrawDistJs(1, 1, 25, 6.0, 100);
+  const d10 = api.calcMultiDrawDistJs(1, 10, 25, 6.0, 100);
+  assert.ok(Math.abs(d1.expRoiPct - d10.expRoiPct) < 0.05);
+  assert.ok(
+    d10.probPositivePct < d1.probPositivePct,
+    `Expected m=10 probPos (${d10.probPositivePct}) < m=1 probPos (${d1.probPositivePct})`
+  );
+  assert.ok(d1.series.length >= 5 && d10.series.length >= 5);
 });
 
 test("AGENTS.md documents tw_539_* prefix and isolation red line", () => {

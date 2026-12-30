@@ -21,7 +21,7 @@
       if (meta) meta.setAttribute("content", mode === "light" ? "light dark" : "dark light");
     })();
   </script>
-  <title>今彩 539 量化研究與每日 5 組戰情室 v2.1｜tw-539-lab</title>
+  <title>今彩 539 量化研究與每日 5 組戰情室 v2.2｜tw-539-lab</title>
   <meta name="theme-color" content="#050914" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -238,7 +238,7 @@
 </head>
 <body class="min-h-screen antialiased transition-colors duration-200">
 
-  <!-- 頂部標題與單排 6 分頁導覽列 -->
+  <!-- 頂部標題與單排 7 分頁導覽列 -->
   <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 pt-2.5 pb-1 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5 min-w-0">
@@ -248,7 +248,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <h1 class="text-base sm:text-lg font-extrabold tracking-tight truncate">今彩 539 量化研究戰情室</h1>
-            <span id="appVersionBadge" class="hidden sm:inline-flex text-[11px] font-mono px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/25">v2.1</span>
+            <span id="appVersionBadge" class="hidden sm:inline-flex text-[11px] font-mono px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/25">v2.2</span>
           </div>
           <p id="headerMetaText" class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">載入公開歷史開獎資料中...</p>
         </div>
@@ -270,6 +270,7 @@
         <button type="button" role="tab" class="tab-btn" id="tab-folk" data-tab="folk" aria-selected="false">民間算牌 &amp; 版路</button>
         <button type="button" role="tab" class="tab-btn" id="tab-universe" data-tab="universe" aria-selected="false">39 球 &amp; 57.5 萬理論</button>
         <button type="button" role="tab" class="tab-btn" id="tab-arena" data-tab="arena" aria-selected="false">8 大模型競技場</button>
+        <button type="button" role="tab" class="tab-btn" id="tab-kball" data-tab="kball" aria-selected="false">單球／二三四合盲測</button>
         <button type="button" role="tab" class="tab-btn" id="tab-crowding" data-tab="crowding" aria-selected="false">大眾擁擠度</button>
         <button type="button" role="tab" class="tab-btn" id="tab-sandbox" data-tab="sandbox" aria-selected="false">濾網 &amp; 對獎沙盒</button>
       </div>
@@ -584,7 +585,140 @@
       </div>
     </section>
 
-    <!-- ================= TAB 5: 大眾擁擠度博弈實驗室 ================= -->
+    <!-- ================= TAB 5: 單球／二三四合盲測 & 包牌損益兩平 (kball) ================= -->
+    <section id="panel-kball" role="tabpanel" aria-labelledby="tab-kball" hidden class="space-y-4">
+      <!-- 1. 理論天花板與損益兩平總覽卡片 -->
+      <div class="lab-card rounded-2xl p-4 sm:p-5 space-y-3 border-l-4 border-l-sky-500">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <h2 class="text-base sm:text-lg font-extrabold">單球（獨支）／二合／三合／四合｜精確理論天花板與損益兩平基準</h2>
+          <span class="text-xs font-mono px-2 py-0.5 rounded badge-info">官方規則・不含非官方賠率</span>
+        </div>
+        <div id="kbVerdictBanner" class="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs sm:text-sm text-amber-900 dark:text-amber-200 leading-relaxed">
+          載入中...
+        </div>
+        <div id="kbCeilingCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        <div tabindex="0" role="region" aria-label="單球二三四合與今彩539對照表" class="table-wrap scroll-thin">
+          <table class="table-sticky text-xs tabular-nums" id="kbTheoryTable"></table>
+        </div>
+      </div>
+
+      <!-- 2. 誠實對帳盲測排行榜 -->
+      <div class="lab-card rounded-2xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base sm:text-lg font-extrabold">誠實對帳盲測排行榜（M0～M8 vs 同注數固定隨機種子）</h3>
+            <p id="kbBenchMeta" class="text-xs text-slate-500 dark:text-slate-400">零未來函數 Walk-Forward｜紅色虛線為超幾何理論精確天花板</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="kbFdrBadge" class="text-xs font-mono px-2 py-0.5 rounded badge-ok">FDR --</span>
+            <div class="inline-flex rounded-lg p-0.5 lab-subtle text-xs font-semibold" role="group" aria-label="盲測視窗切換">
+              <button type="button" id="kbWinFull" class="px-2.5 py-1 rounded-md bg-sky-600 text-white">全歷史 OOS</button>
+              <button type="button" id="kbWin1y" class="px-2.5 py-1 rounded-md text-slate-600 dark:text-slate-300">近 1 年</button>
+            </div>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="kbGameBtns" class="flex flex-wrap gap-1" role="group" aria-label="玩法切換"></div>
+          <div id="kbTierBtns" class="flex flex-wrap gap-1" role="group" aria-label="口徑切換"></div>
+        </div>
+        <div class="chart-box"><canvas id="kbBenchChart"></canvas></div>
+        <div tabindex="0" role="region" aria-label="kball盲測排行榜" class="table-wrap scroll-thin max-h-96">
+          <table class="table-sticky text-xs tabular-nums" id="kbLeaderboardTable"></table>
+        </div>
+      </div>
+
+      <!-- 3. 包牌（包車／連碰）成本 vs 命中率數學死結互動模擬器 -->
+      <div class="lab-card rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base sm:text-lg font-extrabold">包牌（包車／連碰）成本 vs 命中率數學死結模擬器</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">純數學「損益兩平敏感度分析」：觀察為何在負期望值下，包越多顆雖然單期有中率上升，但長期正報酬機率反而更低。</p>
+          </div>
+          <div id="kbSimGameBtns" class="flex flex-wrap gap-1" role="group" aria-label="模擬器玩法切換"></div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div class="lab-subtle rounded-xl p-3 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label for="kbSimMSlider" class="font-bold">包球數 m</label>
+              <span id="kbSimMLabel" class="font-mono font-extrabold text-sky-500">m = 5</span>
+            </div>
+            <input id="kbSimMSlider" type="range" min="1" max="20" step="1" value="5" class="w-full accent-sky-500" />
+            <div id="kbSimQuickM" class="flex gap-1">
+              <button type="button" data-kb-quick-m="1" class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[10px]">1</button>
+              <button type="button" data-kb-quick-m="5" class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[10px]">5</button>
+              <button type="button" data-kb-quick-m="10" class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[10px]">10</button>
+              <button type="button" data-kb-quick-m="20" class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[10px]">20</button>
+            </div>
+          </div>
+
+          <div class="lab-subtle rounded-xl p-3 space-y-1.5">
+            <label for="kbSimStakeInput" class="font-bold block">單注金額（NT$）</label>
+            <input id="kbSimStakeInput" type="number" min="1" max="10000" step="1" value="25" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 font-mono text-sm" />
+            <div class="text-[10px] text-slate-500 dark:text-slate-400">官方 39 樂合彩每注 25 元</div>
+          </div>
+
+          <div class="lab-subtle rounded-xl p-3 space-y-1.5">
+            <label for="kbSimMultInput" class="font-bold block">敏感度參數：實拿淨倍數</label>
+            <input id="kbSimMultInput" type="number" min="0" max="50000" step="0.1" value="7.8" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 font-mono text-sm" />
+            <div class="flex flex-wrap gap-1">
+              <button id="kbPresetOfficialBtn" type="button" class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 font-semibold text-[10px]">套用官方稅後</button>
+              <button id="kbPresetBreakevenBtn" type="button" class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-semibold text-[10px]">套用損益兩平</button>
+            </div>
+          </div>
+
+          <div class="lab-subtle rounded-xl p-3 space-y-1.5">
+            <label for="kbSimDrawsInput" class="font-bold block">連續跟買期數 T</label>
+            <input id="kbSimDrawsInput" type="number" min="10" max="300" step="10" value="100" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 font-mono text-sm" />
+            <div class="text-[10px] text-slate-500 dark:text-slate-400">範圍 10～300 期（精確稀疏捲積）</div>
+          </div>
+        </div>
+
+        <div id="kbBreakevenBanner" class="rounded-xl p-3 text-xs sm:text-sm font-medium border border-slate-200 dark:border-slate-800">--</div>
+        <div id="kbSimKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="lab-subtle rounded-xl p-3 space-y-2">
+            <h4 class="text-xs sm:text-sm font-extrabold">圖 1｜當期至少中 1 注機率 vs 成本注數倍數成長（m=1..20）</h4>
+            <div class="chart-box"><canvas id="kbWheelDualChart"></canvas></div>
+          </div>
+          <div class="lab-subtle rounded-xl p-3 space-y-2">
+            <h4 class="text-xs sm:text-sm font-extrabold">圖 2｜T 期累積 ROI% 波動帶（單買 1 注 vs 包 m 顆，5%～95%）</h4>
+            <div class="chart-box"><canvas id="kbHorizonBandChart"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. 下一期研究展示排行 -->
+      <div class="lab-card rounded-2xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base sm:text-lg font-extrabold">下一期研究展示排行（單球／二合／三合 Top-10）</h3>
+            <p id="kbRankNote" class="text-xs text-slate-500 dark:text-slate-400">僅供歷史分佈觀察，實測盲測命中率皆貼近理論天花板，可一鍵帶入對獎沙盒驗證 6,056 期表現。</p>
+          </div>
+          <div class="inline-flex rounded-lg p-0.5 lab-subtle text-xs font-semibold flex-none" role="group" aria-label="排行派別切換">
+            <button type="button" id="kbRankM7" class="px-2.5 py-1 rounded-md bg-sky-600 text-white">M7 機率乘積派</button>
+            <button type="button" id="kbRankCooc" class="px-2.5 py-1 rounded-md text-slate-600 dark:text-slate-300">全歷史高共現派</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="lab-subtle rounded-xl p-3 space-y-2">
+            <h4 class="text-xs sm:text-sm font-extrabold">單球（獨支）Top-10</h4>
+            <div id="kbRankSingleBox" tabindex="0" role="region" aria-label="單球 Top-10" class="table-wrap scroll-thin"></div>
+          </div>
+          <div class="lab-subtle rounded-xl p-3 space-y-2">
+            <h4 class="text-xs sm:text-sm font-extrabold">二合（雙碼）Top-10</h4>
+            <div id="kbRankPairBox" tabindex="0" role="region" aria-label="二合 Top-10" class="table-wrap scroll-thin"></div>
+          </div>
+          <div class="lab-subtle rounded-xl p-3 space-y-2">
+            <h4 class="text-xs sm:text-sm font-extrabold">三合（三碼）Top-10</h4>
+            <div id="kbRankTripleBox" tabindex="0" role="region" aria-label="三合 Top-10" class="table-wrap scroll-thin"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 6: 大眾擁擠度博弈實驗室 ================= -->
     <section id="panel-crowding" role="tabpanel" aria-labelledby="tab-crowding" hidden class="space-y-4">
       <div class="lab-card rounded-2xl p-4 sm:p-5 space-y-3 border-l-4 border-l-emerald-500">
         <div class="flex items-center justify-between flex-wrap gap-2">
@@ -686,7 +820,7 @@
   </main>
 
   <footer class="max-w-7xl mx-auto px-3 sm:px-6 py-6 mt-6 border-t border-slate-200/70 dark:border-slate-800/70 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row items-center justify-between gap-2">
-    <div id="footerInfo">今彩 539 量化研究與每日 5 組戰情室 v2.1｜純屬個人好奇與科學研究，非盈利、無投注功能</div>
+    <div id="footerInfo">今彩 539 量化研究與每日 5 組戰情室 v2.2｜純屬個人好奇與科學研究，非盈利、無投注功能</div>
     <div>資料以台灣彩券官方公告為準｜預設深色主題、本機設定僅使用 <code class="font-mono">tw_539_*</code></div>
   </footer>
 

@@ -13,7 +13,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-VERSION = "2.1"
+VERSION = "2.2"
 PROJECT_NAME = "tw-539-lab"
 
 ROOT_DIR = Path(__file__).resolve().parent.parent

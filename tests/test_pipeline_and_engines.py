@@ -410,6 +410,121 @@ class TestCombinatoricsAndEngines(unittest.TestCase):
         self.assertGreater(cr["oos_validation"]["oos_spearman"], 0.2)
         self.assertLess(cr["oos_validation"]["oos_spearman_p"], 0.001)
 
+    def test_kball_exact_hypergeom_ceilings_and_breakeven(self):
+        from engine_kball import DAILY539_CONTROL, KBALL_SPECS
+        # Exact single-ball
+        self.assertAlmostEqual(KBALL_SPECS[1]["prob"], 5.0 / 39.0, places=12)
+        self.assertAlmostEqual(KBALL_SPECS[1]["prob_pct"], 12.8205, places=3)
+        self.assertAlmostEqual(KBALL_SPECS[1]["breakeven_mult"], 7.80, places=2)
+        # Exact 2-pick (39M5 official 1,125 / 25 = 45.0x)
+        self.assertAlmostEqual(KBALL_SPECS[2]["prob"], 10.0 / 741.0, places=12)
+        self.assertAlmostEqual(KBALL_SPECS[2]["prob_pct"], 1.3495, places=3)
+        self.assertAlmostEqual(KBALL_SPECS[2]["breakeven_mult"], 74.10, places=2)
+        self.assertAlmostEqual(KBALL_SPECS[2]["m39_gross_mult"], 45.0, places=2)
+        self.assertAlmostEqual(KBALL_SPECS[2]["m39_net_mult"], 45.0, places=2)
+        # Exact 3-pick (39M5 official 11,250 / 25 = 450x; after-tax 8,955 / 25 = 358.2x)
+        self.assertAlmostEqual(KBALL_SPECS[3]["prob"], 10.0 / 9139.0, places=12)
+        self.assertAlmostEqual(KBALL_SPECS[3]["prob_pct"], 0.1094, places=3)
+        self.assertAlmostEqual(KBALL_SPECS[3]["breakeven_mult"], 913.90, places=2)
+        self.assertAlmostEqual(KBALL_SPECS[3]["m39_gross_mult"], 450.0, places=2)
+        self.assertEqual(KBALL_SPECS[3]["m39_net"], 8955)
+        self.assertAlmostEqual(KBALL_SPECS[3]["m39_net_mult"], 358.2, places=2)
+        # Exact 4-pick (39M5 official 212,500 / 25 = 8,500x; after-tax 169,150 / 25 = 6,766x)
+        self.assertAlmostEqual(KBALL_SPECS[4]["prob"], 5.0 / 82251.0, places=12)
+        self.assertAlmostEqual(KBALL_SPECS[4]["prob_pct"], 0.006079, places=5)
+        self.assertAlmostEqual(KBALL_SPECS[4]["breakeven_mult"], 16450.20, places=2)
+        self.assertAlmostEqual(KBALL_SPECS[4]["m39_gross_mult"], 8500.0, places=2)
+        self.assertEqual(KBALL_SPECS[4]["m39_net"], 169150)
+        self.assertAlmostEqual(KBALL_SPECS[4]["m39_net_mult"], 6766.0, places=2)
+        # Control Daily 539
+        self.assertAlmostEqual(DAILY539_CONTROL["match_probs_pct"]["2"], 10.39, places=2)
+        self.assertAlmostEqual(DAILY539_CONTROL["match_probs_pct"]["3"], 0.97, places=2)
+        self.assertAlmostEqual(DAILY539_CONTROL["match_probs_pct"]["4"], 0.030, places=3)
+        self.assertAlmostEqual(DAILY539_CONTROL["match_probs_pct"]["5"], 0.00017, places=5)
+        self.assertAlmostEqual(DAILY539_CONTROL["any_prize_pct"], 11.40, places=2)
+
+    def test_kball_wheel_exact_probabilities_and_ev_invariance(self):
+        from engine_kball import KBALL_SPECS, compute_wheel_point, wheel_hypergeom_pmf
+        # Single-ball wheel exact anchors
+        self.assertAlmostEqual(compute_wheel_point(1, 1)["any_hit_pct"], 12.82, places=2)
+        self.assertAlmostEqual(compute_wheel_point(1, 5)["any_hit_pct"], 51.67, places=2)
+        self.assertAlmostEqual(compute_wheel_point(1, 10)["any_hit_pct"], 79.37, places=2)
+        self.assertAlmostEqual(compute_wheel_point(1, 20)["any_hit_pct"], 97.98, places=2)
+        # Verify exact formulas & EV invariance across k=1..4 and m=5,10,15
+        for k in (1, 2, 3, 4):
+            p_k = KBALL_SPECS[k]["prob"]
+            for m in (k, 5, 10, 15):
+                pmf = wheel_hypergeom_pmf(k, m)
+                self.assertAlmostEqual(sum(pmf.values()), 1.0, places=10)
+                pt = compute_wheel_point(k, m)
+                self.assertEqual(pt["bets"], math.comb(m, k))
+                exp_w = sum(w * p for w, p in pmf.items())
+                self.assertAlmostEqual(exp_w, math.comb(m, k) * p_k, places=10)
+                # Explicit inclusion-exclusion cross-check for k=2,3
+                if k == 2:
+                    p_hit = 1.0 - (math.comb(39 - m, 5) + m * math.comb(39 - m, 4)) / TOTAL_COMBOS
+                    self.assertAlmostEqual(pt["any_hit_prob"], p_hit, places=10)
+                elif k == 3:
+                    p_hit = 1.0 - (math.comb(39 - m, 5) + m * math.comb(39 - m, 4) + math.comb(m, 2) * math.comb(39 - m, 3)) / TOTAL_COMBOS
+                    self.assertAlmostEqual(pt["any_hit_prob"], p_hit, places=10)
+
+    def test_kball_zero_lookahead_and_m8_invariance(self):
+        import datetime as _dt
+        from engine_kball import compute_m8_causal_backtest, run_kball_engine
+        from engine_models import run_models_engine
+        rng = np.random.default_rng(77)
+        d0 = _dt.date(2024, 1, 1)
+        base_draws = []
+        for i in range(240):
+            nums = sorted(int(x) for x in rng.choice(np.arange(1, 40), size=5, replace=False))
+            base_draws.append({
+                "date": (d0 + _dt.timedelta(days=i)).isoformat(),
+                "period": f"113{i+1:06d}",
+                "weekday": (d0 + _dt.timedelta(days=i)).isoweekday(),
+                "era": 5,
+                "numbers": nums,
+                "draw_order": nums,
+                "prizes_pending": False,
+                "prizes": None,
+            })
+        alt_draws = [dict(d) for d in base_draws]
+        alt_draws[-1] = dict(alt_draws[-1], numbers=[1, 2, 3, 4, 5], draw_order=[5, 4, 3, 2, 1])
+
+        m1 = run_models_engine(base_draws, eval_start=150, ml_retrain_every=50, ml_train_window=120)
+        m2 = run_models_engine(alt_draws, eval_start=150, ml_retrain_every=50, ml_train_window=120)
+        k1_m8 = compute_m8_causal_backtest(base_draws, eval_start=150)
+        k2_m8 = compute_m8_causal_backtest(alt_draws, eval_start=150)
+
+        # ALL picks and hits strictly before mutated draw (ei < 239 - 150 = 89) must match identically
+        n_check = 239 - 150
+        np.testing.assert_array_equal(k1_m8["top1_k2_picks"][:n_check], k2_m8["top1_k2_picks"][:n_check])
+        np.testing.assert_array_equal(k1_m8["top1_k3_picks"][:n_check], k2_m8["top1_k3_picks"][:n_check])
+        np.testing.assert_array_equal(k1_m8["top1_k4_picks"][:n_check], k2_m8["top1_k4_picks"][:n_check])
+        for tk in k1_m8["hits_map"]:
+            np.testing.assert_array_equal(k1_m8["hits_map"][tk][:n_check], k2_m8["hits_map"][tk][:n_check])
+        # Full engine smoke check
+        kb_out = run_kball_engine(base_draws, m1)
+        self.assertEqual(kb_out["fdr_summary"]["full"]["total_tests"], 90)
+        self.assertEqual(len(kb_out["backtest"]["full"]["k2_top10_w5"]), 10)
+        self.assertEqual(len(kb_out["wheel_curves"]["k1"]), 20)
+        # Ensure prior T+1 predictions didn't leak into eval window
+        self.assertEqual(m1["_internal"]["preds"]["M7_Adaptive_Meta_Ensemble"].shape[0], m2["_internal"]["preds"]["M7_Adaptive_Meta_Ensemble"].shape[0])
+
+    def test_summary_kball_lab_section_if_present(self):
+        if not SUMMARY_PATH.exists():
+            self.skipTest("summary_539.json not yet built")
+        data = json.loads(SUMMARY_PATH.read_text(encoding="utf-8"))
+        self.assertIn("kball_lab", data)
+        kb = data["kball_lab"]
+        self.assertEqual(set(kb["specs"].keys()), {"k1", "k2", "k3", "k4"})
+        self.assertEqual(kb["fdr_summary"]["full"]["total_tests"], 90)
+        self.assertEqual(len(kb["strategies"]), 10)
+        self.assertEqual(len(kb["backtest"]["full"]["k1_top1"]), 10)
+        self.assertEqual(len(kb["backtest"]["full"]["k4_top5_w5"]), 10)
+        self.assertEqual(len(kb["next_rankings"]["k1_top10"]), 10)
+        self.assertEqual(len(kb["next_rankings"]["k2_cooc_top10"]), 10)
+        self.assertEqual(len(kb["next_rankings"]["k3_cooc_top10"]), 10)
+
 
 if __name__ == "__main__":
     unittest.main()

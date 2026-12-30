@@ -31,6 +31,7 @@ from engine_combinatorics import run_combinatorics_engine
 from engine_crowding import run_crowding_engine
 from engine_daily5 import run_daily5_engine
 from engine_folk import run_folk_engine
+from engine_kball import run_kball_engine
 from engine_models import run_models_engine
 from engine_randomness import run_randomness_engine
 
@@ -77,6 +78,11 @@ def build_all(history_dir: Path = HISTORY_DIR, quick_test: bool = False) -> Dict
     t_5 = time.time()
     daily5_out = run_daily5_engine(draws, models_out, folk_out, crowd_out)
     print(f"  [Engine 5 Daily5] next={daily5_out['next_draw']['date']} distinct={daily5_out['portfolio']['distinct_balls']} pairs={daily5_out['portfolio']['unique_pairs']} ({time.time() - t_5:.2f}s)")
+
+    t_k = time.time()
+    kball_out = run_kball_engine(draws, models_out)
+    kf = kball_out["fdr_summary"]["full"]
+    print(f"  [Engine kball] fdr_full={kf['fdr_survivors']}/{kf['total_tests']} raw<0.05={kf['raw_p_lt_005']} ({time.time() - t_k:.2f}s)")
 
     # Latest draw summary (with prizes_pending transparency)
     latest = draws[-1]
@@ -140,6 +146,7 @@ def build_all(history_dir: Path = HISTORY_DIR, quick_test: bool = False) -> Dict
         "folk": folk_out,
         "models": models_out["public"],
         "crowding": crowd_out,
+        "kball_lab": kball_out,
     }
 
     # Check raw size & trim optional low-impact fields only if ever exceeding MAX_SUMMARY_BYTES

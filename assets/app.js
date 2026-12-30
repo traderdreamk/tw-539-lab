@@ -1,10 +1,10 @@
-/* 今彩 539 量化研究與每日 5 組戰情室 — 前端主程式 (v2.1) */
+/* 今彩 539 量化研究與每日 5 組戰情室 — 前端主程式 (v2.2) */
 (function () {
   "use strict";
 
-  const APP_VERSION = "2.1";
-  const VALID_TABS = new Set(["overview", "folk", "universe", "arena", "crowding", "sandbox"]);
-  const TAB_ORDER = ["overview", "folk", "universe", "arena", "crowding", "sandbox"];
+  const APP_VERSION = "2.2";
+  const VALID_TABS = new Set(["overview", "folk", "universe", "arena", "kball", "crowding", "sandbox"]);
+  const TAB_ORDER = ["overview", "folk", "universe", "arena", "kball", "crowding", "sandbox"];
   const TICKET_COST = 50;
   const M39_COST = 25;
   const BASE_PRIZES = { 5: 8000000, 4: 20000, 3: 300, 2: 50, 1: 0, 0: 0 };
@@ -34,6 +34,15 @@
     universeWindow: "all",
     universeSort: { col: "ball", dir: 1 },
     yearlyModel: "M7_Adaptive_Meta_Ensemble",
+    kbGame: "k1",         // k1 | k2 | k3 | k4
+    kbTier: "k1_top1",
+    kbWin: "full",        // full | 1y
+    kbSimGame: 1,         // 1 | 2 | 3 | 4
+    kbSimM: 5,
+    kbSimStake: 25,
+    kbSimMult: 7.8,
+    kbSimDraws: 100,
+    kbRankMode: "m7",     // m7 | cooc
     sbMust: new Set(),
     sbKill: new Set(),
     charts: {},
@@ -118,6 +127,173 @@
     const val = Math.round(Number(gross) || 0);
     if (val <= 0) return 0;
     return val > 5000 ? Math.round(val * 0.796) : val;
+  }
+
+  function combJs(n, k) {
+    if (k < 0 || k > n) return 0;
+    if (k === 0 || k === n) return 1;
+    const kk = Math.min(k, n - k);
+    let res = 1;
+    for (let i = 1; i <= kk; i++) {
+      res = (res * (n - kk + i)) / i;
+    }
+    return Math.round(res);
+  }
+
+  function fmtProbPct(val, k = 2) {
+    const v = Number(val);
+    if (!Number.isFinite(v)) return "--";
+    const digits = k === 4 ? 4 : k === 3 ? 3 : 2;
+    return `${v.toFixed(digits)}%`;
+  }
+
+  const TOTAL_539_COMBOS = 575757;
+  const KBALL_OFFICIAL_NET_MULT = { 1: 7.8, 2: 45.0, 3: 358.2, 4: 6766.0 };
+
+  function wheelSingleDrawPmfJs(k, m) {
+    const pmf = new Map();
+    if (k < 1 || k > 4 || m < k || m > 39) {
+      pmf.set(0, 1);
+      return pmf;
+    }
+    const hMax = Math.min(5, m);
+    for (let h = 0; h <= hMax; h++) {
+      const rem = 5 - h;
+      if (rem > 39 - m) continue;
+      const pH = (combJs(m, h) * combJs(39 - m, rem)) / TOTAL_539_COMBOS;
+      if (pH <= 0) continue;
+      const w = h >= k ? combJs(h, k) : 0;
+      pmf.set(w, (pmf.get(w) || 0) + pH);
+    }
+    return pmf;
+  }
+
+  function calcKballWheelMetricsJs(k, m, stake, netMult) {
+    const kk = Math.max(1, Math.min(4, Math.trunc(Number(k) || 1)));
+    const mm = Math.max(kk, Math.min(20, Math.trunc(Number(m) || kk)));
+    const st = Math.max(1, Number(stake) || 25);
+    const mult = Math.max(0, Number(netMult) || 0);
+    const singleProb = combJs(5, kk) / combJs(39, kk);
+    const breakevenMult = 1 / singleProb;
+    const bets = combJs(mm, kk);
+    const costPerDraw = bets * st;
+    const pmf = wheelSingleDrawPmfJs(kk, mm);
+    const pZero = pmf.get(0) || 0;
+    const anyHitProb = Math.max(0, Math.min(1, 1 - pZero));
+    let expHits = 0;
+    for (const [w, p] of pmf.entries()) expHits += w * p;
+    const evRatio = singleProb * mult - 1;
+    const evPct = evRatio * 100;
+    const lossPer100 = -evPct;
+    const neededLift = mult > 0 ? breakevenMult / mult : Infinity;
+    return {
+      k: kk,
+      m: mm,
+      bets,
+      stake: st,
+      costPerDraw,
+      singleProb,
+      singleProbPct: singleProb * 100,
+      anyHitProb,
+      anyHitPct: anyHitProb * 100,
+      expHits,
+      breakevenMult,
+      netMult: mult,
+      evPct,
+      lossPer100,
+      neededLiftToBreakEven: neededLift,
+      isNegativeEv: mult < breakevenMult - 1e-9,
+    };
+  }
+
+  function calcMultiDrawDistJs(k, m, stake, netMult, nDraws = 100) {
+    const kk = Math.max(1, Math.min(4, Math.trunc(Number(k) || 1)));
+    const mm = Math.max(kk, Math.min(20, Math.trunc(Number(m) || kk)));
+    const st = Math.max(1, Number(stake) || 25);
+    const mult = Math.max(0, Number(netMult) || 0);
+    const T = Math.max(1, Math.min(300, Math.trunc(Number(nDraws) || 100)));
+    const bets = combJs(mm, kk);
+    const singleCost = bets * st;
+    const totalCost = singleCost * T;
+    const pmf = wheelSingleDrawPmfJs(kk, mm);
+    const entries = [...pmf.entries()];
+
+    // Sparse discrete convolution over total winning bets S (prune ultra-tiny tail < 1e-13 for speed)
+    let dist = new Map([[0, 1.0]]);
+    const checkpoints = new Set();
+    const step = Math.max(1, Math.floor(T / 12));
+    for (let t = step; t < T; t += step) checkpoints.add(t);
+    checkpoints.add(T);
+
+    const summarize = (dMap, tCur) => {
+      const tc = singleCost * tCur;
+      const pairs = [...dMap.entries()].sort((a, b) => a[0] - b[0]);
+      let cdf = 0;
+      let q05 = 0, q50 = 0, q95 = 0;
+      let got05 = false, got50 = false, got95 = false;
+      let expS = 0;
+      let probPos = 0;
+      const winThreshold = tc / Math.max(1e-9, st * mult); // net > 0 iff s * st * mult > tc
+      for (const [s, p] of pairs) {
+        expS += s * p;
+        if (mult > 0 && s * st * mult > tc + 1e-9) probPos += p;
+        cdf += p;
+        if (!got05 && cdf >= 0.05) { q05 = s; got05 = true; }
+        if (!got50 && cdf >= 0.50) { q50 = s; got50 = true; }
+        if (!got95 && cdf >= 0.95) { q95 = s; got95 = true; }
+      }
+      if (!got95 && pairs.length) q95 = pairs[pairs.length - 1][0];
+      const expNet = expS * st * mult - tc;
+      const q05Net = q05 * st * mult - tc;
+      const q50Net = q50 * st * mult - tc;
+      const q95Net = q95 * st * mult - tc;
+      return {
+        t: tCur,
+        totalCost: tc,
+        expNet,
+        expRoiPct: (expNet / tc) * 100,
+        q05Net,
+        q50Net,
+        q95Net,
+        q05RoiPct: (q05Net / tc) * 100,
+        q50RoiPct: (q50Net / tc) * 100,
+        q95RoiPct: (q95Net / tc) * 100,
+        probPositivePct: probPos * 100,
+      };
+    };
+
+    const series = [];
+    let finalSummary = null;
+    for (let t = 1; t <= T; t++) {
+      const next = new Map();
+      for (const [s, p] of dist.entries()) {
+        for (const [w, pw] of entries) {
+          const np = p * pw;
+          if (np < 1e-13) continue;
+          const ns = s + w;
+          next.set(ns, (next.get(ns) || 0) + np);
+        }
+      }
+      // Cap extreme sparse support (e.g. large m on k=4) safely around center/mass if ever > 900 states
+      if (next.size > 900) {
+        const sorted = [...next.entries()].sort((a, b) => b[1] - a[1]).slice(0, 900);
+        const tot = sorted.reduce((acc, x) => acc + x[1], 0);
+        dist = new Map(sorted.map(([s, p]) => [s, p / tot]));
+      } else {
+        let tot = 0;
+        for (const p of next.values()) tot += p;
+        if (tot > 0 && Math.abs(tot - 1) > 1e-7) {
+          for (const [s, p] of next.entries()) next.set(s, p / tot);
+        }
+        dist = next;
+      }
+      if (checkpoints.has(t)) {
+        const snap = summarize(dist, t);
+        series.push(snap);
+        if (t === T) finalSummary = snap;
+      }
+    }
+    return Object.assign({}, finalSummary, { nDraws: T, bets, totalCost, series });
   }
 
   function zoneClass(ball) {
@@ -1402,6 +1578,344 @@
     `;
   }
 
+  /* ---------------- Tab: kball (單球／二三四合盲測 & 包牌損益兩平) ---------------- */
+  function renderKball() {
+    const kb = state.summary?.kball_lab;
+    if (!kb) return;
+    const specs = kb.specs;
+    const d539 = kb.daily539_control;
+    const fdrFull = kb.fdr_summary.full;
+
+    document.getElementById("kbVerdictBanner").innerHTML =
+      `<strong>實證核心結論：</strong>在物理隨機審計 <code>PASS_RANDOM</code> 與嚴格零偷看 <strong>${fmtInt(kb.windows.full.n_draws)} 期</strong>盲測下，橫跨 <strong>${fdrFull.total_tests}</strong> 項假設（9 模型 × 10 口徑），未校正 <code>p&lt;0.05</code> 共 <strong>${fdrFull.raw_p_lt_005}</strong> 項、BH-FDR 校正後存活 <strong>${fdrFull.fdr_survivors}</strong> 項。任何模型的長期單注命中率皆緊貼四條超幾何天花板線上下波動；<strong>無非官方或地下賭盤賠率</strong>，下方自訂倍數僅供純數學損益兩平敏感度分析。`;
+
+    document.getElementById("kbCeilingCards").innerHTML = ["k1", "k2", "k3", "k4"].map((gk) => {
+      const sp = specs[gk];
+      const offLine = sp.m39_net_mult !== null
+        ? `官方39樂合彩稅後：${sp.m39_net_mult}x（EV ${sp.m39_ev_aft_pct}%）`
+        : "無官方對應單球玩法（純理論基準）";
+      return `
+        <div class="lab-subtle rounded-xl p-3 space-y-1">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-xs font-bold text-slate-500 dark:text-slate-400">${escHtml(sp.short)}（${sp.k} 碼）</span>
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded badge-info">${sp.num}/${sp.den}</span>
+          </div>
+          <div class="text-xl font-extrabold tabular-nums">${fmtProbPct(sp.prob_pct, sp.k)}</div>
+          <div class="text-[11px] font-mono text-slate-600 dark:text-slate-300">均 ${sp.avg_gap_draws} 期中 1 次｜兩平 <strong>${sp.breakeven_mult}x</strong></div>
+          <div class="text-[10px] text-slate-500 dark:text-slate-400">${escHtml(offLine)}</div>
+        </div>`;
+    }).join("");
+
+    let thHtml = `<thead><tr>
+      <th class="sticky-col px-2 py-1.5 text-left">玩法 / 對照項</th>
+      <th class="px-2 py-1.5 text-right">精確機率</th>
+      <th class="px-2 py-1.5 text-right">平均間隔</th>
+      <th class="px-2 py-1.5 text-right">兩平倍數</th>
+      <th class="px-2 py-1.5 text-right">官方稅前 / 稅後</th>
+      <th class="px-2 py-1.5 text-right">稅後 EV%</th>
+    </tr></thead><tbody>`;
+    ["k1", "k2", "k3", "k4"].forEach((gk) => {
+      const sp = specs[gk];
+      const offTxt = sp.m39_gross !== null
+        ? `NT$${fmtInt(sp.m39_gross)} (${sp.m39_gross_mult}x) / NT$${fmtInt(sp.m39_net)} (${sp.m39_net_mult}x)`
+        : "無官方單球彩種";
+      const evTxt = sp.m39_ev_aft_pct !== null ? `${sp.m39_ev_aft_pct}%` : "--";
+      thHtml += `<tr class="border-t border-slate-200/60 dark:border-slate-800/60">
+        <td class="sticky-col px-2 py-1.5 font-bold">${escHtml(sp.label)}</td>
+        <td class="px-2 py-1.5 text-right font-mono">${fmtProbPct(sp.prob_pct, sp.k)}</td>
+        <td class="px-2 py-1.5 text-right font-mono">${sp.avg_gap_draws} 期</td>
+        <td class="px-2 py-1.5 text-right font-mono font-bold text-amber-600 dark:text-amber-300">${sp.breakeven_mult}x</td>
+        <td class="px-2 py-1.5 text-right font-mono">${escHtml(offTxt)}</td>
+        <td class="px-2 py-1.5 text-right font-mono text-rose-600 dark:text-rose-400">${escHtml(evTxt)}</td>
+      </tr>`;
+    });
+    thHtml += `<tr class="border-t-2 border-slate-300/70 dark:border-slate-700 bg-sky-500/5">
+      <td class="sticky-col px-2 py-1.5 font-bold">對照｜今彩 539（NT$${d539.cost}）</td>
+      <td class="px-2 py-1.5 text-right font-mono leading-tight"><span class="block">中2 ${d539.match_probs_pct["2"].toFixed(2)}%・中3 ${d539.match_probs_pct["3"].toFixed(2)}%</span><span class="block text-[10px] text-slate-400">中4 ${d539.match_probs_pct["4"].toFixed(3)}%・中5 ${d539.match_probs_pct["5"].toFixed(5)}%</span></td>
+      <td class="px-2 py-1.5 text-right font-mono">任一獎 ${d539.any_prize_pct.toFixed(2)}%</td>
+      <td class="px-2 py-1.5 text-right font-mono">--</td>
+      <td class="px-2 py-1.5 text-right font-mono">固定獎（頭獎2,400萬均分）</td>
+      <td class="px-2 py-1.5 text-right font-mono text-rose-600 dark:text-rose-400 leading-tight"><span class="block">${d539.ev_aft_pct}%</span><span class="block text-[10px] text-slate-400">稅前 ${d539.ev_pre_pct}%</span></td>
+    </tr></tbody>`;
+    document.getElementById("kbTheoryTable").innerHTML = thHtml;
+
+    renderKballLeaderboard();
+    renderKballSimulator();
+    renderKballRankings();
+  }
+
+  function renderKballLeaderboard() {
+    const kb = state.summary?.kball_lab;
+    if (!kb) return;
+    const isFull = state.kbWin === "full";
+    document.getElementById("kbWinFull").className = `px-2.5 py-1 rounded-md ${isFull ? "bg-sky-600 text-white" : "text-slate-600 dark:text-slate-300"}`;
+    document.getElementById("kbWin1y").className = `px-2.5 py-1 rounded-md ${!isFull ? "bg-sky-600 text-white" : "text-slate-600 dark:text-slate-300"}`;
+
+    const gameNames = [["k1", "單球"], ["k2", "二合"], ["k3", "三合"], ["k4", "四合"]];
+    document.getElementById("kbGameBtns").innerHTML = gameNames.map(([gk, lbl]) => {
+      const active = state.kbGame === gk;
+      return `<button type="button" data-kb-game="${gk}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${active ? "bg-sky-600 text-white" : "lab-subtle text-slate-600 dark:text-slate-300"}">${escHtml(lbl)}</button>`;
+    }).join("");
+
+    const tiers = kb.tiers[state.kbGame] || [];
+    if (!tiers.some((t) => t.key === state.kbTier)) state.kbTier = tiers[0]?.key || "k1_top1";
+    document.getElementById("kbTierBtns").innerHTML = tiers.map((t) => {
+      const active = state.kbTier === t.key;
+      return `<button type="button" data-kb-tier="${escHtml(t.key)}" class="px-2 py-1 rounded-lg text-[11px] font-semibold ${active ? "bg-indigo-600 text-white" : "lab-subtle text-slate-600 dark:text-slate-300"}">${escHtml(t.label)}</button>`;
+    }).join("");
+
+    const fdr = kb.fdr_summary[state.kbWin];
+    document.getElementById("kbFdrBadge").textContent = `FDR 存活 ${fdr.fdr_survivors}/${fdr.total_tests}（未校正 ${fdr.raw_p_lt_005}，預期 ${fdr.expected_fp_null}）`;
+    document.getElementById("kbFdrBadge").className = `text-xs font-mono px-2 py-0.5 rounded ${fdr.fdr_survivors > 0 ? "badge-bad" : "badge-ok"}`;
+
+    const winMeta = kb.windows[state.kbWin];
+    const sp = kb.specs[state.kbGame];
+    const tierMeta = tiers.find((t) => t.key === state.kbTier) || tiers[0];
+    document.getElementById("kbBenchMeta").textContent = `${winMeta.label}（${winMeta.start_date}～${winMeta.end_date}）｜${sp.short} ${tierMeta.label}｜理論單注 ${fmtProbPct(tierMeta.theo_rate_pct, sp.k)}｜理論有中期數 ${fmtProbPct(tierMeta.theo_any_pct, sp.k === 4 ? 3 : 2)}`;
+
+    const stratMap = Object.fromEntries((kb.strategies || []).map((s) => [s.key, s]));
+    const rows = (kb.backtest[state.kbWin][state.kbTier] || []).slice().sort((a, b) => b.rate_pct - a.rate_pct);
+    const c = chartColors();
+    const theo = tierMeta.theo_rate_pct;
+
+    makeChart("kbBenchChart", {
+      type: "bar",
+      data: {
+        labels: rows.map((r) => stratMap[r.m]?.short || r.m),
+        datasets: [
+          {
+            label: "實測單注命中率 %",
+            data: rows.map((r) => r.rate_pct),
+            backgroundColor: rows.map((r) => r.m === "R0_Random_Seed" ? c.slate : r.m === "M8_PairTriple_Cooc" ? c.amber : r.fdr_sig ? c.rose : c.sky),
+            borderRadius: 5,
+          },
+          {
+            type: "line",
+            label: `超幾何理論天花板 ${fmtProbPct(theo, sp.k)}`,
+            data: rows.map(() => theo),
+            borderColor: c.rose,
+            borderDash: [6, 4],
+            borderWidth: 2,
+            pointRadius: 0,
+          },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: c.text, font: { size: 11 } } } },
+        scales: {
+          x: { ticks: { color: c.text, font: { size: 10 } }, grid: { display: false } },
+          y: {
+            beginAtZero: true,
+            ticks: { color: c.text, font: { size: 10 }, callback: (v) => `${Number(v).toFixed(sp.k === 4 ? 3 : sp.k === 3 ? 2 : 1)}%` },
+            grid: { color: c.grid },
+          },
+        },
+      },
+    });
+
+    let tbl = `<thead><tr>
+      <th class="sticky-col px-2 py-1.5 text-left">策略</th>
+      <th class="px-2 py-1.5 text-right">單注命中率</th>
+      <th class="px-2 py-1.5 text-right">命中/總注</th>
+      <th class="px-2 py-1.5 text-right">95% CI</th>
+      <th class="px-2 py-1.5 text-right">有中期數率</th>
+      <th class="px-2 py-1.5 text-right">p / FDR</th>
+      <th class="px-2 py-1.5 text-right">最長連槓</th>
+      <th class="px-2 py-1.5 text-right">打平需倍數</th>
+      <th class="px-2 py-1.5 text-right">官方稅後ROI</th>
+    </tr></thead><tbody>`;
+    rows.forEach((r) => {
+      const sInfo = stratMap[r.m] || { label: r.m, short: r.m };
+      const fullSuffix = sInfo.label.replace(/^M\d+\s+|^R\d+\s+/, "");
+      const fdrTag = r.m === "R0_Random_Seed"
+        ? `<span class="text-slate-400">基準對照</span>`
+        : r.fdr_sig
+          ? `<span class="px-1 py-0.5 rounded text-[10px] font-bold badge-bad">顯著</span>`
+          : `<span class="text-slate-400">q=${r.q_value !== null ? r.q_value.toFixed(2) : "--"}</span>`;
+      const beTxt = r.be_mult !== null ? `${r.be_mult.toLocaleString("zh-TW")}x` : "∞(0中)";
+      const roiTxt = r.aft_roi !== null ? fmtPct(r.aft_roi) : "--";
+      tbl += `<tr class="border-t border-slate-200/60 dark:border-slate-800/60 ${r.m === "R0_Random_Seed" ? "bg-slate-500/5" : ""}">
+        <td class="sticky-col px-2 py-1.5 font-semibold">${escHtml(sInfo.short)} <span class="hidden sm:inline text-[10px] text-slate-400 font-normal">${escHtml(fullSuffix)}</span></td>
+        <td class="px-2 py-1.5 text-right font-mono font-bold">${fmtProbPct(r.rate_pct, sp.k)}</td>
+        <td class="px-2 py-1.5 text-right font-mono">${fmtInt(r.hits)}/${fmtInt(r.total_bets)}</td>
+        <td class="px-2 py-1.5 text-right font-mono text-slate-500">[${r.ci_pct[0].toFixed(sp.k === 4 ? 3 : 2)}, ${r.ci_pct[1].toFixed(sp.k === 4 ? 3 : 2)}]</td>
+        <td class="px-2 py-1.5 text-right font-mono">${fmtProbPct(r.any_pct, sp.k === 4 ? 3 : 2)}</td>
+        <td class="px-2 py-1.5 text-right font-mono">${r.p_value.toFixed(4)} / ${fdrTag}</td>
+        <td class="px-2 py-1.5 text-right font-mono">${fmtInt(r.max_ls)} 期</td>
+        <td class="px-2 py-1.5 text-right font-mono">${beTxt}</td>
+        <td class="px-2 py-1.5 text-right font-mono ${r.aft_roi !== null && r.aft_roi < 0 ? "text-rose-500" : ""}">${roiTxt}</td>
+      </tr>`;
+    });
+    tbl += `</tbody>`;
+    document.getElementById("kbLeaderboardTable").innerHTML = tbl;
+  }
+
+  function renderKballSimulator() {
+    const kb = state.summary?.kball_lab;
+    if (!kb) return;
+    const k = state.kbSimGame;
+    const sp = kb.specs[`k${k}`];
+
+    document.getElementById("kbSimGameBtns").innerHTML = [[1, "單球"], [2, "二合"], [3, "三合"], [4, "四合"]].map(([kv, lbl]) => {
+      const active = k === kv;
+      return `<button type="button" data-kb-sim-game="${kv}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${active ? "bg-sky-600 text-white" : "lab-subtle text-slate-600 dark:text-slate-300"}">${escHtml(lbl)}</button>`;
+    }).join("");
+
+    const slider = document.getElementById("kbSimMSlider");
+    slider.min = String(k);
+    if (state.kbSimM < k) state.kbSimM = k;
+    slider.value = String(state.kbSimM);
+    document.getElementById("kbSimMLabel").textContent = `m = ${state.kbSimM}（${fmtInt(combJs(state.kbSimM, k))} 注）`;
+
+    const stakeInput = document.getElementById("kbSimStakeInput");
+    if (document.activeElement !== stakeInput) stakeInput.value = String(state.kbSimStake);
+    const multInput = document.getElementById("kbSimMultInput");
+    if (document.activeElement !== multInput) multInput.value = String(state.kbSimMult);
+    const drawsInput = document.getElementById("kbSimDrawsInput");
+    if (document.activeElement !== drawsInput) drawsInput.value = String(state.kbSimDraws);
+
+    const wMet = calcKballWheelMetricsJs(k, state.kbSimM, state.kbSimStake, state.kbSimMult);
+    const d1 = calcMultiDrawDistJs(k, k, state.kbSimStake, state.kbSimMult, state.kbSimDraws);
+    // Guard sparse convolution cap for extreme k=4 large m by capping horizon math neatly when bets > 1500
+    const dM = wMet.bets <= 1500
+      ? calcMultiDrawDistJs(k, state.kbSimM, state.kbSimStake, state.kbSimMult, state.kbSimDraws)
+      : null;
+
+    const banner = document.getElementById("kbBreakevenBanner");
+    if (wMet.isNegativeEv) {
+      const liftTxt = Number.isFinite(wMet.neededLiftToBreakEven) ? `${wMet.neededLiftToBreakEven.toFixed(2)} 倍` : "無法打平";
+      banner.className = "rounded-xl p-3 text-xs sm:text-sm font-medium border border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-200";
+      banner.innerHTML = `<strong>紅燈（負期望值）：</strong>實拿淨倍數 <code>${wMet.netMult}x</code> 低於數學損益兩平門檻 <code>${sp.breakeven_mult}x</code>。<strong>EV = ${wMet.evPct.toFixed(2)}%</strong>（每投入 NT$100 理論損耗 <strong>NT$${wMet.lossPer100.toFixed(2)}</strong>），需比物理隨機準 <strong>${liftTxt}</strong> 才能打平；<strong>且包牌球數 m 無論怎麼調整，EV% 恆定不變！</strong>`;
+    } else if (Math.abs(wMet.evPct) < 0.05) {
+      banner.className = "rounded-xl p-3 text-xs sm:text-sm font-medium border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200";
+      banner.innerHTML = `<strong>黃燈（損益兩平邊緣）：</strong>實拿淨倍數 <code>${wMet.netMult}x</code> 幾乎等於理論門檻 <code>${sp.breakeven_mult}x</code>（EV = ${wMet.evPct.toFixed(2)}%），長期期望損益為 0。`;
+    } else {
+      banner.className = "rounded-xl p-3 text-xs sm:text-sm font-medium border border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200";
+      banner.innerHTML = `<strong>綠燈（敏感度測試為正 EV）：</strong>實拿淨倍數 <code>${wMet.netMult}x</code> 高於理論門檻 <code>${sp.breakeven_mult}x</code>（EV = +${wMet.evPct.toFixed(2)}%），僅作純數學假設展示，現實官方獎金均低於門檻。`;
+    }
+
+    const pos1 = `${d1.probPositivePct.toFixed(2)}%`;
+    const posM = dM ? `${dM.probPositivePct.toFixed(2)}%` : "注數過大";
+    document.getElementById("kbSimKpis").innerHTML = `
+      <div class="lab-subtle rounded-lg p-2.5"><div class="text-slate-500 dark:text-slate-400">單期成本（m=${wMet.m}）</div><div class="text-base font-extrabold tabular-nums">NT$${fmtInt(wMet.costPerDraw)}</div><div class="text-[10px] text-slate-400">${fmtInt(wMet.bets)} 注 × NT$${fmtInt(wMet.stake)}</div></div>
+      <div class="lab-subtle rounded-lg p-2.5"><div class="text-slate-500 dark:text-slate-400">當期至少中 1 注率</div><div class="text-base font-extrabold tabular-nums">${fmtProbPct(wMet.anyHitPct, k === 4 && wMet.m < 8 ? 3 : 2)}</div><div class="text-[10px] text-slate-400">期望中獎 ${wMet.expHits.toFixed(4)} 注</div></div>
+      <div class="lab-subtle rounded-lg p-2.5"><div class="text-slate-500 dark:text-slate-400">${state.kbSimDraws} 期正報酬機率（1注 vs m球）</div><div class="text-base font-extrabold tabular-nums">${pos1} <span class="text-slate-400 text-xs">→</span> <span class="${dM && dM.probPositivePct < d1.probPositivePct ? "text-rose-500" : ""}">${posM}</span></div><div class="text-[10px] text-slate-400">包越多波動越小，負 EV 更穩定縮水</div></div>
+      <div class="lab-subtle rounded-lg p-2.5"><div class="text-slate-500 dark:text-slate-400">${state.kbSimDraws} 期預期淨損益</div><div class="text-base font-extrabold tabular-nums">${dM ? fmtTwd(dM.expNet) : fmtTwd(d1.expNet * wMet.bets)}</div><div class="text-[10px] text-slate-400">總投入 NT$${fmtInt(wMet.costPerDraw * state.kbSimDraws)}</div></div>
+    `;
+
+    // Chart 1: Dual-axis Hit% vs Cost Multiple (m=1..20)
+    const c = chartColors();
+    const curve = kb.wheel_curves[`k${k}`] || [];
+    const keyM = new Set([1, 5, 10, 20, state.kbSimM]);
+    makeChart("kbWheelDualChart", {
+      type: "line",
+      data: {
+        labels: curve.map((pt) => `${pt.m}`),
+        datasets: [
+          {
+            label: "當期至少中 1 注機率 %",
+            data: curve.map((pt) => pt.p),
+            borderColor: c.sky,
+            backgroundColor: "transparent",
+            borderWidth: 2.2,
+            yAxisID: "y",
+            pointRadius: curve.map((pt) => (pt.m === state.kbSimM ? 6 : keyM.has(pt.m) ? 3.5 : 1.5)),
+            pointBackgroundColor: curve.map((pt) => (pt.m === state.kbSimM ? c.amber : c.sky)),
+          },
+          {
+            label: "單期成本倍數（注數）",
+            data: curve.map((pt) => pt.b),
+            borderColor: c.rose,
+            backgroundColor: "transparent",
+            borderDash: [5, 4],
+            borderWidth: 2,
+            yAxisID: "y1",
+            pointRadius: curve.map((pt) => (pt.m === state.kbSimM ? 6 : keyM.has(pt.m) ? 3.5 : 1.5)),
+            pointBackgroundColor: curve.map((pt) => (pt.m === state.kbSimM ? c.amber : c.rose)),
+          },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { labels: { color: c.text, font: { size: 10 } } } },
+        scales: {
+          x: { title: { display: true, text: "包球數 m", color: c.text, font: { size: 10 } }, ticks: { color: c.text, font: { size: 10 } }, grid: { display: false } },
+          y: { type: "linear", position: "left", beginAtZero: true, max: 100, ticks: { color: c.sky, font: { size: 10 }, callback: (v) => `${v}%` }, grid: { color: c.grid } },
+          y1: { type: k >= 3 ? "logarithmic" : "linear", position: "right", min: k >= 3 ? 1 : 0, ticks: { color: c.rose, font: { size: 10 }, callback: (v) => `${v}注` }, grid: { drawOnChartArea: false } },
+        },
+      },
+    });
+
+    // Chart 2: T-draw ROI% expected line + 5%..95% band (1-bet vs wheel-m)
+    const labels2 = d1.series.map((x) => `${x.t}期`);
+    const ds2 = [
+      { label: "期望 ROI%（恆定不變）", data: d1.series.map((x) => Number(x.expRoiPct.toFixed(1))), borderColor: c.amber, borderWidth: 2, pointRadius: 0 },
+      { label: "單買1注 95%分位", data: d1.series.map((x) => Number(x.q95RoiPct.toFixed(1))), borderColor: c.slate, borderDash: [4, 3], borderWidth: 1.4, pointRadius: 0 },
+      { label: "單買1注 5%分位", data: d1.series.map((x) => Number(x.q05RoiPct.toFixed(1))), borderColor: c.slate, borderDash: [4, 3], borderWidth: 1.4, pointRadius: 0 },
+    ];
+    if (dM) {
+      ds2.push(
+        { label: `包m=${state.kbSimM} 95%分位`, data: dM.series.map((x) => Number(x.q95RoiPct.toFixed(1))), borderColor: c.sky, borderWidth: 1.8, pointRadius: 0 },
+        { label: `包m=${state.kbSimM} 5%分位`, data: dM.series.map((x) => Number(x.q05RoiPct.toFixed(1))), borderColor: c.sky, borderWidth: 1.8, pointRadius: 0 }
+      );
+    }
+    makeChart("kbHorizonBandChart", {
+      type: "line",
+      data: { labels: labels2, datasets: ds2 },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { labels: { color: c.text, boxWidth: 10, font: { size: 9.5 } } } },
+        scales: {
+          x: { ticks: { color: c.text, font: { size: 10 }, maxTicksLimit: 6 }, grid: { display: false } },
+          y: { ticks: { color: c.text, font: { size: 10 }, callback: (v) => `${v}%` }, grid: { color: c.grid } },
+        },
+      },
+    });
+  }
+
+  function renderKballRankings() {
+    const kb = state.summary?.kball_lab;
+    if (!kb) return;
+    const nr = kb.next_rankings;
+    const isM7 = state.kbRankMode === "m7";
+    document.getElementById("kbRankM7").className = `px-2.5 py-1 rounded-md ${isM7 ? "bg-sky-600 text-white" : "text-slate-600 dark:text-slate-300"}`;
+    document.getElementById("kbRankCooc").className = `px-2.5 py-1 rounded-md ${!isM7 ? "bg-sky-600 text-white" : "text-slate-600 dark:text-slate-300"}`;
+    const a = nr.anchors;
+    document.getElementById("kbRankNote").textContent =
+      `僅供歷史分佈觀察｜盲測實績：M7 單球 Top-1 ${a.m7_k1_top1_pct}%（理論 12.82%）、二合 M7 ${a.m7_k2_w5_pct}% / M8 共現 ${a.m8_k2_top10_pct}%（理論 1.35%）、三合 M7 ${a.m7_k3_w5_pct}% / M8 共現 ${a.m8_k3_top10_pct}%（理論 0.11%）。`;
+
+    // Single ball Top-10
+    let sHtml = `<table class="table-sticky text-xs tabular-nums"><thead><tr><th class="sticky-col px-2 py-1 text-left">球號</th><th class="px-2 py-1 text-right">M7分</th><th class="px-2 py-1 text-right">遺漏</th><th class="px-2 py-1 text-right">近30期</th><th class="px-2 py-1 text-right">全史%</th></tr></thead><tbody>`;
+    (nr.k1_top10 || []).forEach((r) => {
+      sHtml += `<tr class="border-t border-slate-200/60 dark:border-slate-800/60"><td class="sticky-col px-2 py-1">${ballPillHtml(r.ball, true)}</td><td class="px-2 py-1 text-right font-mono font-bold">${r.m7_pct}%</td><td class="px-2 py-1 text-right font-mono">${r.om}期</td><td class="px-2 py-1 text-right font-mono">${r.c30}</td><td class="px-2 py-1 text-right font-mono text-slate-500">${r.hist_pct}%</td></tr>`;
+    });
+    sHtml += `</tbody></table>`;
+    document.getElementById("kbRankSingleBox").innerHTML = sHtml;
+
+    // Pair Top-10
+    const pairs = isM7 ? nr.k2_m7_top10 : nr.k2_cooc_top10;
+    let pHtml = `<table class="table-sticky text-xs tabular-nums"><thead><tr><th class="sticky-col px-2 py-1 text-left">配對</th><th class="px-2 py-1 text-right">${isM7 ? "乘積" : "同開"}</th><th class="px-2 py-1 text-right">Lift</th><th class="px-2 py-1 text-right">沙盒</th></tr></thead><tbody>`;
+    (pairs || []).forEach((r) => {
+      const fill = r.balls.map(pad2).join(" ");
+      pHtml += `<tr class="border-t border-slate-200/60 dark:border-slate-800/60"><td class="sticky-col px-2 py-1"><div class="flex gap-1">${r.balls.map((b) => ballPillHtml(b, true)).join("")}</div></td><td class="px-2 py-1 text-right font-mono">${isM7 ? `${r.score_pct}%` : `${r.cnt}次`}</td><td class="px-2 py-1 text-right font-mono">${r.lift}x</td><td class="px-2 py-1 text-right"><button type="button" data-kball-sandbox="${escHtml(fill)}" class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[10px] font-bold">對獎</button></td></tr>`;
+    });
+    pHtml += `</tbody></table>`;
+    document.getElementById("kbRankPairBox").innerHTML = pHtml;
+
+    // Triple Top-10
+    const trips = isM7 ? nr.k3_m7_top10 : nr.k3_cooc_top10;
+    let tHtml = `<table class="table-sticky text-xs tabular-nums"><thead><tr><th class="sticky-col px-2 py-1 text-left">三碼</th><th class="px-2 py-1 text-right">${isM7 ? "乘積" : "同開"}</th><th class="px-2 py-1 text-right">Lift</th><th class="px-2 py-1 text-right">沙盒</th></tr></thead><tbody>`;
+    (trips || []).forEach((r) => {
+      const fill = r.balls.map(pad2).join(" ");
+      tHtml += `<tr class="border-t border-slate-200/60 dark:border-slate-800/60"><td class="sticky-col px-2 py-1"><div class="flex gap-1">${r.balls.map((b) => ballPillHtml(b, true)).join("")}</div></td><td class="px-2 py-1 text-right font-mono">${isM7 ? `${r.score_pct}%` : `${r.cnt}次`}</td><td class="px-2 py-1 text-right font-mono">${r.lift}x</td><td class="px-2 py-1 text-right"><button type="button" data-kball-sandbox="${escHtml(fill)}" class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[10px] font-bold">對獎</button></td></tr>`;
+    });
+    tHtml += `</tbody></table>`;
+    document.getElementById("kbRankTripleBox").innerHTML = tHtml;
+  }
+
   function renderSandboxGrid() {
     const grid = document.getElementById("sbFilterGrid");
     let html = "";
@@ -1434,6 +1948,7 @@
     else if (t === "folk") renderFolk();
     else if (t === "universe") renderUniverse();
     else if (t === "arena") renderArena();
+    else if (t === "kball") renderKball();
     else if (t === "crowding") renderCrowding();
     else if (t === "sandbox") { renderSandboxGrid(); renderSandboxQuickButtons(); }
   }
@@ -1522,6 +2037,84 @@
     document.getElementById("yearlyModelSelect")?.addEventListener("change", (ev) => {
       state.yearlyModel = ev.target.value;
       renderArenaYearly();
+    });
+
+    // kball interactions
+    document.getElementById("kbWinFull")?.addEventListener("click", () => { state.kbWin = "full"; renderKballLeaderboard(); });
+    document.getElementById("kbWin1y")?.addEventListener("click", () => { state.kbWin = "1y"; renderKballLeaderboard(); });
+    document.getElementById("kbGameBtns")?.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-kb-game]");
+      if (btn) {
+        state.kbGame = btn.getAttribute("data-kb-game");
+        const firstTier = state.summary?.kball_lab?.tiers?.[state.kbGame]?.[0]?.key;
+        if (firstTier) state.kbTier = firstTier;
+        renderKballLeaderboard();
+      }
+    });
+    document.getElementById("kbTierBtns")?.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-kb-tier]");
+      if (btn) {
+        state.kbTier = btn.getAttribute("data-kb-tier");
+        renderKballLeaderboard();
+      }
+    });
+    document.getElementById("kbSimGameBtns")?.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-kb-sim-game]");
+      if (btn) {
+        const kv = Number(btn.getAttribute("data-kb-sim-game")) || 1;
+        state.kbSimGame = kv;
+        if (state.kbSimM < kv) state.kbSimM = kv;
+        state.kbSimMult = KBALL_OFFICIAL_NET_MULT[kv] || 7.8;
+        renderKballSimulator();
+      }
+    });
+    document.getElementById("kbSimMSlider")?.addEventListener("input", (ev) => {
+      state.kbSimM = Number(ev.target.value) || state.kbSimGame;
+      renderKballSimulator();
+    });
+    document.getElementById("kbSimQuickM")?.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-kb-quick-m]");
+      if (btn) {
+        state.kbSimM = Math.max(state.kbSimGame, Number(btn.getAttribute("data-kb-quick-m")) || 1);
+        renderKballSimulator();
+      }
+    });
+    document.getElementById("kbSimStakeInput")?.addEventListener("input", (ev) => {
+      const v = Number(ev.target.value);
+      if (Number.isFinite(v) && v >= 1) { state.kbSimStake = Math.min(10000, v); renderKballSimulator(); }
+    });
+    document.getElementById("kbSimMultInput")?.addEventListener("input", (ev) => {
+      const v = Number(ev.target.value);
+      if (Number.isFinite(v) && v >= 0) { state.kbSimMult = Math.min(50000, v); renderKballSimulator(); }
+    });
+    document.getElementById("kbSimDrawsInput")?.addEventListener("input", (ev) => {
+      const v = Number(ev.target.value);
+      if (Number.isFinite(v) && v >= 10) { state.kbSimDraws = Math.min(300, Math.round(v)); renderKballSimulator(); }
+    });
+    document.getElementById("kbPresetOfficialBtn")?.addEventListener("click", () => {
+      const k = state.kbSimGame;
+      const sp = state.summary?.kball_lab?.specs?.[`k${k}`];
+      state.kbSimMult = sp?.m39_net_mult ?? KBALL_OFFICIAL_NET_MULT[k];
+      state.kbSimStake = 25;
+      if (k === 1) showToast("單球無官方彩種，已套用理論基準 7.8x");
+      renderKballSimulator();
+    });
+    document.getElementById("kbPresetBreakevenBtn")?.addEventListener("click", () => {
+      const k = state.kbSimGame;
+      const sp = state.summary?.kball_lab?.specs?.[`k${k}`];
+      state.kbSimMult = sp ? sp.breakeven_mult : (1 / (combJs(5, k) / combJs(39, k)));
+      renderKballSimulator();
+    });
+    document.getElementById("kbRankM7")?.addEventListener("click", () => { state.kbRankMode = "m7"; renderKballRankings(); });
+    document.getElementById("kbRankCooc")?.addEventListener("click", () => { state.kbRankMode = "cooc"; renderKballRankings(); });
+    document.getElementById("panel-kball")?.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-kball-sandbox]");
+      if (!btn) return;
+      const ballsStr = btn.getAttribute("data-kball-sandbox") || "";
+      const hcInput = document.getElementById("hcInput");
+      if (hcInput) hcInput.value = ballsStr;
+      switchTab("sandbox");
+      document.getElementById("hcRunBtn")?.click();
     });
 
     // Crowding live calculator
@@ -1677,7 +2270,11 @@
     parseUrlTab,
     pad2,
     fmtTwd,
+    fmtProbPct,
+    combJs,
     calcAfterTax,
+    calcKballWheelMetricsJs,
+    calcMultiDrawDistJs,
     parseBallsInput,
     computeAcValue,
     computeTicketFeaturesJs,
